@@ -231,60 +231,63 @@ export default function App() {
         )}
       </main>
 
-      {/* Quiet Corporate Footer with Brand Asset, Fase 3 Note & Full Ecosystem Flow */}
+      {/* Symmetrical Ecosystem Logo & Domain Footer */}
       {activeTab !== 'foryou' && (
         <footer className="border-t border-white/[0.08] bg-[#0B0F17] py-6 pb-24 md:pb-6">
-          <div className="max-w-6xl mx-auto px-4 lg:px-6 flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs text-slate-400">
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
-              <div className="flex items-center gap-2 shrink-0">
-                <img
-                  src="/brand/favicon-1.png"
-                  alt="Logo SLive"
-                  className="w-6 h-6 rounded-md object-cover border border-white/10"
-                />
-                <span className="font-display font-bold text-sm">
-                  <span className="text-[#06B6D4]">S</span>
-                  <span className="text-white">Live</span>
-                </span>
-              </div>
-              <span className="hidden sm:inline text-slate-600" aria-hidden="true">
-                ·
-              </span>
-              <span>
-                {t.footer.phaseNote} ·{' '}
-                <span className="text-slate-200 font-medium">
-                  samuderakepri.co.id → app.smessaging.web.id → live.smessaging.web.id
-                </span>{' '}
-                {t.footer.byOrg}
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-4 shrink-0">
+          <div className="max-w-6xl mx-auto px-4 lg:px-6 flex flex-col items-center gap-4">
+            <div className="w-full flex flex-col md:flex-row items-center justify-center gap-3 md:gap-8 text-xs text-slate-300">
               <a
                 href={SAMUDERA_NEWS_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hover:text-teal-300 transition-colors"
+                className="w-[228px] md:w-auto flex items-center gap-2.5 hover:text-teal-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 rounded-lg"
               >
-                samuderakepri.co.id
+                <img
+                  src="/brand/iconsk.webp"
+                  alt="Logo Samudera Kepri"
+                  className="w-8 h-8 rounded-lg object-cover shrink-0 border border-white/15 bg-[#091928]"
+                />
+                <span className="font-medium tracking-tight whitespace-nowrap">
+                  samuderakepri.co.id
+                </span>
               </a>
+
               <a
                 href={SMESSAGING_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => handleOpenSmessaging(null)}
-                className="hover:text-teal-300 transition-colors"
+                className="w-[228px] md:w-auto flex items-center gap-2.5 hover:text-teal-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 rounded-lg"
               >
-                app.smessaging.web.id
+                <img
+                  src="/brand/02.png"
+                  alt="Logo SMessaging"
+                  className="w-8 h-8 rounded-lg object-cover shrink-0 border border-white/15 bg-white"
+                />
+                <span className="font-medium tracking-tight whitespace-nowrap">
+                  app.smessaging.web.id
+                </span>
               </a>
+
               <button
                 type="button"
-                onClick={() => handleSelectTab('ekosistem')}
-                className="hover:text-teal-300 transition-colors"
+                onClick={() => handleSelectTab('foryou')}
+                className="w-[228px] md:w-auto flex items-center gap-2.5 hover:text-teal-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 rounded-lg text-left"
               >
-                {t.tabs.ekosistem}
+                <img
+                  src="/brand/favicon-1.png"
+                  alt="Logo SLive"
+                  className="w-8 h-8 rounded-lg object-cover shrink-0 border border-white/15 bg-[#091928]"
+                />
+                <span className="font-medium tracking-tight whitespace-nowrap">
+                  live.smessaging.web.id
+                </span>
               </button>
             </div>
+
+            <p className="text-[11px] text-slate-400 text-center">
+              © 2026 PT Media Samudera Kepri
+            </p>
           </div>
         </footer>
       )}

@@ -3,9 +3,6 @@ import {
   ArrowRight,
   CheckCircle2,
   ExternalLink,
-  MessageSquare,
-  Newspaper,
-  PlaySquare,
   ShieldCheck,
   Store,
   TrendingUp,
@@ -28,9 +25,24 @@ export function EcosystemView({
   const eco = UI_TEXT[lang].ecosystem;
 
   const pillarMeta = [
-    { href: SAMUDERA_NEWS_URL, icon: Newspaper },
-    { href: SMESSAGING_URL, icon: MessageSquare },
-    { href: null, icon: PlaySquare },
+    {
+      href: SAMUDERA_NEWS_URL,
+      logoSrc: '/brand/iconsk.webp',
+      logoAlt: 'Logo Samudera Kepri',
+      logoBg: 'bg-[#091928]',
+    },
+    {
+      href: SMESSAGING_URL,
+      logoSrc: '/brand/02.png',
+      logoAlt: 'Logo SMessaging',
+      logoBg: 'bg-white',
+    },
+    {
+      href: null,
+      logoSrc: '/brand/favicon-1.png',
+      logoAlt: 'Logo SLive',
+      logoBg: 'bg-[#091928]',
+    },
   ];
 
   const readinessIcons = [Store, TrendingUp, ShieldCheck];
@@ -103,16 +115,17 @@ export function EcosystemView({
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto_1fr_auto_1fr] gap-4 items-stretch">
           {eco.pillars.map((pillar, index) => {
             const meta = pillarMeta[index];
-            const Icon = meta.icon;
             return (
               <div key={pillar.step} className="contents">
                 <article className="rounded-2xl bg-[#131924] border border-white/[0.08] p-5 sm:p-6 flex flex-col justify-between">
                   <div>
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-teal-300">{pillar.step}</span>
-                      <div className="w-9 h-9 rounded-xl bg-white/[0.05] border border-white/[0.08] flex items-center justify-center text-teal-300 shrink-0">
-                        <Icon className="w-4 h-4" aria-hidden="true" />
-                      </div>
+                      <img
+                        src={meta.logoSrc}
+                        alt={meta.logoAlt}
+                        className={`w-9 h-9 rounded-lg object-cover border border-white/15 shrink-0 ${meta.logoBg}`}
+                      />
                     </div>
 
                     <h3 className="mt-3 text-lg font-bold text-white">{pillar.domain}</h3>
