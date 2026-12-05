@@ -1,0 +1,6 @@
+{
+  "name": "SLive — PT Media Samudera Kepri",
+  "description": "Platform Video Pendek, Live Streaming & Etalase Penjualan UMKM PT Media Samudera Kepri yang terhubung langsung dengan ekosistem SMessaging.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
