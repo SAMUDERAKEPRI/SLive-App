@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import { BadgeCheck, Check, Copy, ExternalLink, MessageCircle, X } from 'lucide-react';
-import { SMESSAGING_URL, buildSmessagingMessage, formatRupiah } from '../data/mockSliveData';
+import {
+  buildSmessagingMessage,
+  buildSmessagingUrl,
+  formatRupiah,
+} from '../data/mockSliveData';
 import { UI_TEXT } from '../i18n/translations';
 import type { Language, ProductVariant, UmkmProduct } from '../types/slive';
 
@@ -28,14 +32,15 @@ export function SmessagingPreviewToast({
 
   if (!visible) return null;
 
-  const messageText = buildSmessagingMessage(product, variant, lang);
+  const autoMessage = buildSmessagingMessage(product, variant, lang);
+  const targetUrl = buildSmessagingUrl(product, variant, lang);
   const displayPrice = variant ? variant.price : product?.price;
   const variantLabel = variant ? (lang === 'en' ? variant.labelEn : variant.label) : null;
 
   const handleCopy = async () => {
     try {
       if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(messageText);
+        await navigator.clipboard.writeText(autoMessage);
       }
     } catch {
       // Clipboard might be restricted in preview iframe
@@ -97,7 +102,7 @@ export function SmessagingPreviewToast({
       )}
 
       <div className="mt-2.5 rounded-xl bg-[#0B0F17] border border-white/[0.08] p-3 text-xs text-slate-200 leading-relaxed">
-        {messageText}
+        {autoMessage}
       </div>
 
       <div className="mt-3 flex items-center gap-2">
@@ -120,9 +125,10 @@ export function SmessagingPreviewToast({
         </button>
 
         <a
-          href={SMESSAGING_URL}
+          href={targetUrl}
           target="_blank"
           rel="noopener noreferrer"
+          onClick={handleCopy}
           className="flex-1 min-h-[40px] px-3.5 py-2 rounded-xl bg-teal-400 hover:bg-teal-300 text-[#051314] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
         >
           <span>{t.openUrl}</span>

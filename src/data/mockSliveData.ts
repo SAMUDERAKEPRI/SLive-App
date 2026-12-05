@@ -57,6 +57,20 @@ export function buildSmessagingMessage(
   return `Halo ${product.storeName}${ownerText}, saya ingin memesan "${productName}"${variantText} seharga ${formatRupiah(activePrice)} dari SLive. Apakah stok masih tersedia?`;
 }
 
+export function buildSmessagingUrl(
+  product?: UmkmProduct | null,
+  variant?: ProductVariant | null,
+  lang: Language = 'id'
+): string {
+  const autoMessage = buildSmessagingMessage(product, variant, lang);
+  const sellerName = product
+    ? product.ownerName
+      ? `${product.storeName} (${product.ownerName})`
+      : product.storeName
+    : 'SLive UMKM Kepri';
+  return `${SMESSAGING_URL}?text=${encodeURIComponent(autoMessage)}&seller=${encodeURIComponent(sellerName)}&source=slive`;
+}
+
 export const PRODUCT_CATEGORIES: ProductCategory[] = [
   'Semua',
   'Kuliner Kepri',
