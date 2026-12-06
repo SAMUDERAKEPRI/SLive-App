@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">SLive</string>
+    <string name="title_activity_main">SLive</string>
+    <string name="package_name">com.samuderakepri.slive</string>
+    <string name="custom_url_scheme">com.samuderakepri.slive</string>
+</resources>
