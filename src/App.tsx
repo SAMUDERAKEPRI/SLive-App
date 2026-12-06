@@ -7,6 +7,7 @@ import { Navbar } from './components/Navbar';
 import { OfflineIndicator } from './components/PWAStatus';
 import { ProductDrawer } from './components/ProductDrawer';
 import { SafeImage } from './components/SafeImage';
+import { Sidebar } from './components/Sidebar';
 import { SmessagingPreviewToast } from './components/SmessagingPreviewToast';
 import { VideoFeed } from './components/VideoFeed';
 import { SAMUDERA_NEWS_URL, SMESSAGING_URL } from './data/mockSliveData';
@@ -27,6 +28,7 @@ function getInitialLanguage(): Language {
 export default function App() {
   const [lang, setLang] = useState<Language>(getInitialLanguage);
   const [activeTab, setActiveTab] = useState<MainTab>('foryou');
+  const [etalaseSearch, setEtalaseSearch] = useState('');
   const [inspectedProduct, setInspectedProduct] = useState<UmkmProduct | null>(null);
   const [dataSaverMode, setDataSaverMode] = useState(false);
   const [smessagingPreview, setSmessagingPreview] = useState<{
@@ -52,6 +54,15 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleSidebarSearch = (query: string) => {
+    setEtalaseSearch(query);
+    if (activeTab !== 'etalase') {
+      setActiveTab('etalase');
+      mainRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
   const handleOpenSmessaging = (
     product?: UmkmProduct | null,
     variant?: ProductVariant | null
@@ -67,13 +78,24 @@ export default function App() {
 
   return (
     <div
-      className={`bg-[#0B0F17] text-[#F1F5F9] flex flex-col overflow-x-hidden ${
+      className={`bg-[#0B0F17] text-[#F1F5F9] flex flex-col lg:flex-row overflow-x-hidden ${
         isImmersiveFeed
           ? 'h-[100dvh] overflow-hidden'
-          : 'max-md:h-[100dvh] max-md:overflow-hidden md:min-h-[100dvh]'
+          : 'max-lg:h-[100dvh] max-lg:overflow-hidden lg:min-h-[100dvh]'
       }`}
     >
-      {/* Top Navigation Bar */}
+      {/* Desktop Fixed Left Sidebar (>= 1024px) */}
+      <Sidebar
+        lang={lang}
+        activeTab={activeTab}
+        searchQuery={etalaseSearch}
+        onSearchSubmit={handleSidebarSearch}
+        onChangeLang={setLang}
+        onSelectTab={handleSelectTab}
+        onOpenSmessaging={() => handleOpenSmessaging(null)}
+      />
+
+      {/* Mobile & Tablet Top Header (< 1024px) */}
       <Navbar
         lang={lang}
         activeTab={activeTab}
@@ -87,8 +109,8 @@ export default function App() {
         ref={mainRef}
         className={
           isImmersiveFeed
-            ? 'flex-1 min-h-0 overflow-hidden'
-            : 'flex-1 flex flex-col max-md:min-h-0 max-md:overflow-y-auto overscroll-y-contain overflow-x-hidden'
+            ? 'flex-1 min-w-0 min-h-0 overflow-hidden'
+            : 'flex-1 min-w-0 flex flex-col max-lg:min-h-0 max-lg:overflow-y-auto overscroll-y-contain overflow-x-hidden'
         }
       >
         {activeTab === 'foryou' && (
@@ -112,6 +134,8 @@ export default function App() {
         {activeTab === 'etalase' && (
           <EtalaseGrid
             lang={lang}
+            searchQuery={etalaseSearch}
+            onSearchChange={setEtalaseSearch}
             onInspectProduct={setInspectedProduct}
             onOpenSmessaging={(product, variant) => handleOpenSmessaging(product, variant)}
           />
@@ -193,7 +217,7 @@ export default function App() {
         )}
       </main>
 
-      {/* Mobile Fixed 4-Tab Bottom Navigation Bar */}
+      {/* Mobile Fixed 4-Tab Bottom Navigation Bar (< 768px) */}
       <BottomNav lang={lang} activeTab={activeTab} onSelectTab={handleSelectTab} />
 
       {/* Product Detail Inspection Bottom Sheet / Drawer */}

@@ -1,6 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp } from 'lucide-react';
-import { SHORT_VIDEOS, getProductById } from '../data/mockSliveData';
+import {
+  ChevronDown,
+  ChevronUp,
+  Heart,
+  MessageSquare,
+  Share2,
+  ShoppingBag,
+  SignalLow,
+  Volume2,
+  VolumeX,
+  Wifi,
+} from 'lucide-react';
+import { SHORT_VIDEOS, formatCompactNumber, getProductById } from '../data/mockSliveData';
 import { UI_TEXT } from '../i18n/translations';
 import type { Language, ProductVariant, UmkmProduct, VideoComment } from '../types/slive';
 import { CommentSheet } from './CommentSheet';
@@ -39,10 +50,13 @@ export function VideoFeed({
   const fy = t.forYou;
 
   const currentVideo = SHORT_VIDEOS[activeIndex];
+  const currentProduct = getProductById(currentVideo.pinnedProductId);
   const currentComments = commentsByVideo[currentVideo.id] ?? [];
-  const commentTotal =
+  const currentCommentTotal =
     currentVideo.commentsCount +
     (currentComments.length - currentVideo.initialComments.length);
+  const isCurrentLiked = Boolean(likedIds[currentVideo.id]);
+  const currentLikeTotal = currentVideo.likes + (isCurrentLiked ? 1 : 0);
 
   const scrollToIndex = useCallback((idx: number) => {
     const container = scrollContainerRef.current;
@@ -114,14 +128,14 @@ export function VideoFeed({
   return (
     <section
       aria-label={fy.sectionAria}
-      className="w-full h-full flex items-center justify-center md:px-6 md:py-4 overflow-hidden"
+      className="w-full h-full flex items-center justify-center lg:px-6 lg:py-4 overflow-hidden"
     >
-      <div className="w-full h-full md:w-auto flex items-center justify-center gap-5">
-        {/* Centered 9:16 Vertical Video Snap Viewport (100% of available height on mobile) */}
+      <div className="w-full h-full lg:w-auto flex items-center justify-center gap-5">
+        {/* Centered 9:16 Vertical Video Stage (~90dvh on Desktop, 100% height on Mobile) */}
         <div
           ref={scrollContainerRef}
           onScroll={handleScroll}
-          className="w-full h-full md:h-full md:max-h-[820px] md:w-auto md:aspect-[9/16] md:max-w-[440px] md:rounded-3xl md:border md:border-white/10 md:shadow-2xl overflow-y-auto snap-y snap-mandatory no-scrollbar overscroll-y-contain bg-[#070A10]"
+          className="w-full h-full lg:h-[88dvh] lg:max-h-[880px] lg:w-auto lg:aspect-[9/16] lg:max-w-[495px] lg:rounded-3xl lg:border lg:border-white/10 lg:shadow-2xl overflow-y-auto snap-y snap-mandatory no-scrollbar overscroll-y-contain bg-[#070A10]"
         >
           {SHORT_VIDEOS.map((video, idx) => {
             const product = getProductById(video.pinnedProductId);
@@ -163,31 +177,141 @@ export function VideoFeed({
           })}
         </div>
 
-        {/* Desktop Smooth Up / Down Navigation Controls beside Centered Player */}
-        <div className="hidden md:flex flex-col items-center gap-3 shrink-0">
-          <button
-            type="button"
-            onClick={() => scrollToIndex(activeIndex - 1)}
-            disabled={activeIndex === 0}
-            aria-label={fy.prevVideo}
-            className="min-h-[48px] min-w-[48px] rounded-full bg-[#131924] border border-white/10 text-white flex items-center justify-center hover:border-teal-400/50 hover:text-teal-300 disabled:opacity-35 disabled:pointer-events-none transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
-          >
-            <ChevronUp className="w-5 h-5" />
-          </button>
+        {/* Desktop Outside-Right Control Column: Up/Down Navigation + Action Buttons */}
+        <div className="hidden lg:flex flex-col items-center justify-between h-[88dvh] max-h-[880px] py-2 shrink-0 select-none">
+          {/* Up / Down Video Navigation */}
+          <div className="flex flex-col items-center gap-2">
+            <button
+              type="button"
+              onClick={() => scrollToIndex(activeIndex - 1)}
+              disabled={activeIndex === 0}
+              aria-label={fy.prevVideo}
+              className="w-11 h-11 rounded-full bg-[#131924] border border-white/10 text-white flex items-center justify-center hover:border-teal-400/50 hover:text-teal-300 disabled:opacity-35 disabled:pointer-events-none transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+            >
+              <ChevronUp className="w-5 h-5" />
+            </button>
+            <span className="text-[11px] font-semibold text-slate-400 tabular-nums">
+              {activeIndex + 1}/{SHORT_VIDEOS.length}
+            </span>
+            <button
+              type="button"
+              onClick={() => scrollToIndex(activeIndex + 1)}
+              disabled={activeIndex === SHORT_VIDEOS.length - 1}
+              aria-label={fy.nextVideo}
+              className="w-11 h-11 rounded-full bg-[#131924] border border-white/10 text-white flex items-center justify-center hover:border-teal-400/50 hover:text-teal-300 disabled:opacity-35 disabled:pointer-events-none transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+            >
+              <ChevronDown className="w-5 h-5" />
+            </button>
+          </div>
 
-          <span className="text-xs font-semibold text-slate-400 tabular-nums select-none">
-            {activeIndex + 1} / {SHORT_VIDEOS.length}
-          </span>
+          {/* External Right Action Rail: Like, Komentar, Produk, Bagikan, Hemat Kuota, Mute */}
+          <div className="flex flex-col items-center gap-3">
+            <button
+              type="button"
+              onClick={() =>
+                setLikedIds((prev) => ({
+                  ...prev,
+                  [currentVideo.id]: !prev[currentVideo.id],
+                }))
+              }
+              aria-label={isCurrentLiked ? fy.unlike : fy.like}
+              className="flex flex-col items-center text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 rounded-xl"
+            >
+              <span
+                className={`w-11 h-11 rounded-full flex items-center justify-center border transition-transform active:scale-90 ${
+                  isCurrentLiked
+                    ? 'bg-rose-500/20 border-rose-400/60 text-rose-400'
+                    : 'bg-[#131924] border-white/10 text-white hover:border-white/25'
+                }`}
+              >
+                <Heart className={`w-5 h-5 ${isCurrentLiked ? 'fill-rose-400' : ''}`} />
+              </span>
+              <span className="mt-1 text-[11px] font-medium text-slate-300 tabular-nums">
+                {formatCompactNumber(currentLikeTotal, lang)}
+              </span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => scrollToIndex(activeIndex + 1)}
-            disabled={activeIndex === SHORT_VIDEOS.length - 1}
-            aria-label={fy.nextVideo}
-            className="min-h-[48px] min-w-[48px] rounded-full bg-[#131924] border border-white/10 text-white flex items-center justify-center hover:border-teal-400/50 hover:text-teal-300 disabled:opacity-35 disabled:pointer-events-none transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
-          >
-            <ChevronDown className="w-5 h-5" />
-          </button>
+            <button
+              type="button"
+              onClick={() => setCommentsOpen(true)}
+              aria-label={fy.openComments}
+              className="flex flex-col items-center text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 rounded-xl"
+            >
+              <span className="w-11 h-11 rounded-full bg-[#131924] border border-white/10 hover:border-white/25 flex items-center justify-center transition-transform active:scale-90">
+                <MessageSquare className="w-5 h-5" />
+              </span>
+              <span className="mt-1 text-[11px] font-medium text-slate-300 tabular-nums">
+                {formatCompactNumber(currentCommentTotal, lang)}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setDrawerProduct(currentProduct)}
+              aria-label={fy.pinnedButton}
+              className="flex flex-col items-center text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 rounded-xl"
+            >
+              <span className="w-11 h-11 rounded-full bg-teal-400 hover:bg-teal-300 text-[#051314] border border-teal-300 flex items-center justify-center shadow-lg transition-transform active:scale-90">
+                <ShoppingBag className="w-5 h-5" />
+              </span>
+              <span className="mt-1 text-[11px] font-semibold text-teal-300 whitespace-nowrap">
+                {fy.pinnedButton}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleShare(currentVideo.id)}
+              aria-label={fy.share}
+              className="flex flex-col items-center text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 rounded-xl"
+            >
+              <span className="w-11 h-11 rounded-full bg-[#131924] border border-white/10 hover:border-white/25 flex items-center justify-center transition-transform active:scale-90">
+                <Share2 className="w-5 h-5" />
+              </span>
+              <span className="mt-1 text-[11px] font-medium text-slate-300 tabular-nums">
+                {copiedId === currentVideo.id
+                  ? fy.copied
+                  : formatCompactNumber(currentVideo.shares, lang)}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleDataSaver}
+              aria-pressed={dataSaverMode}
+              aria-label={t.dataSaver.fullLabel}
+              title={t.dataSaver.tooltip}
+              className="flex flex-col items-center text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 rounded-xl"
+            >
+              <span
+                className={`w-11 h-11 rounded-full border flex items-center justify-center transition-colors ${
+                  dataSaverMode
+                    ? 'bg-[#06B6D4]/20 border-[#06B6D4]/60 text-[#67E8F9]'
+                    : 'bg-[#131924] border-white/10 text-slate-200 hover:border-white/25'
+                }`}
+              >
+                {dataSaverMode ? <SignalLow className="w-4 h-4" /> : <Wifi className="w-4 h-4" />}
+              </span>
+              <span
+                className={`mt-1 text-[10px] font-semibold whitespace-nowrap ${
+                  dataSaverMode ? 'text-[#67E8F9]' : 'text-slate-300'
+                }`}
+              >
+                {fy.dataSaverShort}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsMuted((m) => !m)}
+              aria-label={isMuted ? fy.unmute : fy.mute}
+              className="flex flex-col items-center text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 rounded-xl"
+            >
+              <span className="w-11 h-11 rounded-full bg-[#131924] border border-white/10 hover:border-white/25 flex items-center justify-center text-slate-200 transition-colors">
+                {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+              </span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -196,7 +320,7 @@ export function VideoFeed({
         lang={lang}
         open={commentsOpen}
         comments={currentComments}
-        totalCount={commentTotal}
+        totalCount={currentCommentTotal}
         onClose={() => setCommentsOpen(false)}
         onSubmitComment={handleSubmitComment}
       />

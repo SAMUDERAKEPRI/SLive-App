@@ -22,6 +22,7 @@ export const UI_TEXT = {
     tabs: {
       foryou: 'For You',
       live: 'Live UMKM',
+      liveMobile: 'Live',
       etalase: 'Etalase Produk',
       etalaseMobile: 'Etalase',
       ekosistem: 'Tentang Ekosistem',
@@ -29,8 +30,10 @@ export const UI_TEXT = {
     },
     nav: {
       mainAria: 'Navigasi Utama',
+      sidebarAria: 'Navigasi Samping Desktop',
       bottomAria: 'Navigasi Bawah',
       languageAria: 'Pilih Bahasa',
+      sidebarSearchPlaceholder: 'Cari produk UMKM...',
     },
     pwa: {
       installApp: 'Pasang App',
@@ -49,10 +52,10 @@ export const UI_TEXT = {
       shortLabel: 'Hemat Kuota',
       fullLabel: 'Mode Hemat Kuota',
       tooltip: 'Simulasi adaptasi jaringan wilayah kepulauan',
-      statusOn: '360p · Adaptasi Sinyal Kepulauan',
-      statusOff: '1080p HD · Siaran Standar',
+      statusOn: '360p Hemat Kuota',
+      statusOff: '1080p HD',
       compactOn: '360p',
-      compactOff: 'HD',
+      compactOff: '1080p HD',
     },
     badges: {
       verifiedStore: 'Terverifikasi',
@@ -67,6 +70,8 @@ export const UI_TEXT = {
     },
     cta: {
       buyChatSmessaging: 'Beli / Chat Penjual di SMessaging',
+      buyShort: 'Beli',
+      buyChatShort: 'Beli / Chat',
       viewVariant: 'Varian',
       viewVariantDetail: 'Varian / Detail',
       viewDetail: 'Detail',
@@ -136,11 +141,13 @@ export const UI_TEXT = {
       send: 'Kirim',
       youLabel: 'Anda',
       hostSuffix: ' (Host)',
-      enterLive: 'Masuk Ruang Live',
+      enterLive: 'Tonton Live',
+      watchingNow: 'Sedang Aktif',
       openShowcase: 'Etalase',
       backToGrid: 'Semua Siaran Live',
       viewersSuffix: 'penonton',
       activeChannelsLabel: 'Siaran Aktif',
+      otherStreamsTitle: 'Siaran Live UMKM Lainnya',
     },
     etalase: {
       sectionAria: 'Etalase Produk UMKM Kepri',
@@ -243,6 +250,7 @@ export const UI_TEXT = {
     tabs: {
       foryou: 'For You',
       live: 'Live MSME',
+      liveMobile: 'Live',
       etalase: 'Product Showcase',
       etalaseMobile: 'Showcase',
       ekosistem: 'Ecosystem & Vision',
@@ -250,8 +258,10 @@ export const UI_TEXT = {
     },
     nav: {
       mainAria: 'Main Navigation',
+      sidebarAria: 'Desktop Sidebar Navigation',
       bottomAria: 'Bottom Navigation',
       languageAria: 'Select Language',
+      sidebarSearchPlaceholder: 'Search MSME products...',
     },
     pwa: {
       installApp: 'Install App',
@@ -270,10 +280,10 @@ export const UI_TEXT = {
       shortLabel: 'Data Saver',
       fullLabel: 'Data Saver Mode',
       tooltip: 'Island network bandwidth adaptation simulation',
-      statusOn: '360p · Island Network Mode',
-      statusOff: '1080p HD · Standard Stream',
+      statusOn: '360p Data Saver',
+      statusOff: '1080p HD',
       compactOn: '360p',
-      compactOff: 'HD',
+      compactOff: '1080p HD',
     },
     badges: {
       verifiedStore: 'Verified',
@@ -288,6 +298,8 @@ export const UI_TEXT = {
     },
     cta: {
       buyChatSmessaging: 'Buy / Chat Seller on SMessaging',
+      buyShort: 'Buy',
+      buyChatShort: 'Buy / Chat',
       viewVariant: 'Variants',
       viewVariantDetail: 'Variants / Details',
       viewDetail: 'Details',
@@ -357,11 +369,13 @@ export const UI_TEXT = {
       send: 'Send',
       youLabel: 'You',
       hostSuffix: ' (Host)',
-      enterLive: 'Enter Live Room',
+      enterLive: 'Watch Live',
+      watchingNow: 'Watching Now',
       openShowcase: 'Showcase',
       backToGrid: 'All Live Streams',
       viewersSuffix: 'watching',
       activeChannelsLabel: 'Live Now',
+      otherStreamsTitle: 'More Verified MSME Live Streams',
     },
     etalase: {
       sectionAria: 'Kepri MSME Product Showcase',

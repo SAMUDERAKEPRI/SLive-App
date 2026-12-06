@@ -109,13 +109,13 @@ export function VideoCard({
 
       {/* Measured Contrast Scrim */}
       <div
-        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-black/45"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/15 to-black/40"
         aria-hidden="true"
       />
 
-      {/* Top Overlay: Compact Index + Location + Resolution & Audio Mute */}
+      {/* Top Slim Pill Overlay (Index · Location · Quality) + Mobile Mute */}
       <div className="absolute top-3 left-3 right-3 z-10 flex items-center justify-between gap-2 min-w-0">
-        <div className="flex items-center gap-1.5 text-xs text-slate-200 bg-black/50 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/10 min-w-0 max-w-[75%]">
+        <div className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-black/40 backdrop-blur-md border border-white/10 text-[11px] text-slate-200 min-w-0 max-w-[calc(100%-3rem)] lg:max-w-full">
           <span className="font-semibold tabular-nums shrink-0">
             {index + 1}/{total}
           </span>
@@ -126,18 +126,21 @@ export function VideoCard({
           <span aria-hidden="true" className="text-slate-400 shrink-0">
             ·
           </span>
-          <span className="text-[#06B6D4] font-semibold tabular-nums shrink-0">
+          <span className="text-[#06B6D4] font-semibold tabular-nums whitespace-nowrap shrink-0">
             {dataSaverMode ? t.dataSaver.compactOn : t.dataSaver.compactOff}
           </span>
         </div>
 
+        {/* Mobile Mute Button (Desktop Mute sits outside video frame) */}
         <button
           type="button"
           onClick={onToggleMute}
           aria-label={isMuted ? fy.unmute : fy.mute}
-          className="min-h-[44px] min-w-[44px] rounded-full bg-black/50 backdrop-blur-md border border-white/10 text-white flex items-center justify-center hover:bg-black/70 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+          className="lg:hidden min-h-[44px] min-w-[44px] -mr-1 rounded-full flex items-center justify-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
         >
-          {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+          <span className="w-8 h-8 rounded-full bg-black/40 backdrop-blur-md border border-white/10 text-white flex items-center justify-center">
+            {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+          </span>
         </button>
       </div>
 
@@ -150,8 +153,8 @@ export function VideoCard({
         </div>
       )}
 
-      {/* Bottom-Right Floating Action Column: Like, Komentar, Produk Tersemat, Bagikan, Hemat Kuota */}
-      <div className="absolute right-2.5 bottom-12 z-20 flex flex-col items-center gap-2">
+      {/* Mobile Bottom-Right Floating Actions (Hidden on Desktop where controls move outside) */}
+      <div className="lg:hidden absolute right-2 bottom-10 z-20 flex flex-col items-center gap-1.5">
         <button
           type="button"
           onClick={onToggleLike}
@@ -162,12 +165,12 @@ export function VideoCard({
             className={`w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-md border transition-transform active:scale-90 ${
               isLiked
                 ? 'bg-rose-500/25 border-rose-400/60 text-rose-400'
-                : 'bg-black/50 border-white/15 text-white hover:bg-black/70'
+                : 'bg-black/45 border-white/15 text-white'
             }`}
           >
             <Heart className={`w-5 h-5 ${isLiked ? 'fill-rose-400' : ''}`} />
           </span>
-          <span className="mt-0.5 text-[11px] font-medium tabular-nums drop-shadow">
+          <span className="mt-0.5 text-[10px] font-medium tabular-nums drop-shadow">
             {formatCompactNumber(likeTotal, lang)}
           </span>
         </button>
@@ -178,10 +181,10 @@ export function VideoCard({
           aria-label={fy.openComments}
           className="min-h-[44px] min-w-[44px] flex flex-col items-center justify-center text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 rounded-xl"
         >
-          <span className="w-10 h-10 rounded-full bg-black/50 backdrop-blur-md border border-white/15 flex items-center justify-center hover:bg-black/70 transition-transform active:scale-90">
+          <span className="w-10 h-10 rounded-full bg-black/45 backdrop-blur-md border border-white/15 flex items-center justify-center transition-transform active:scale-90">
             <MessageSquare className="w-5 h-5" />
           </span>
-          <span className="mt-0.5 text-[11px] font-medium tabular-nums drop-shadow">
+          <span className="mt-0.5 text-[10px] font-medium tabular-nums drop-shadow">
             {formatCompactNumber(commentCount, lang)}
           </span>
         </button>
@@ -192,10 +195,10 @@ export function VideoCard({
           aria-label={fy.pinnedButton}
           className="min-h-[44px] min-w-[44px] flex flex-col items-center justify-center text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 rounded-xl"
         >
-          <span className="w-10 h-10 rounded-full bg-teal-400 text-[#051314] border border-teal-300 flex items-center justify-center shadow-lg hover:bg-teal-300 transition-transform active:scale-90">
+          <span className="w-10 h-10 rounded-full bg-teal-400 text-[#051314] border border-teal-300 flex items-center justify-center shadow-lg transition-transform active:scale-90">
             <ShoppingBag className="w-5 h-5" />
           </span>
-          <span className="mt-0.5 text-[11px] font-semibold text-teal-300 drop-shadow whitespace-nowrap">
+          <span className="mt-0.5 text-[10px] font-semibold text-teal-300 drop-shadow whitespace-nowrap">
             {fy.pinnedButton}
           </span>
         </button>
@@ -206,10 +209,10 @@ export function VideoCard({
           aria-label={fy.share}
           className="min-h-[44px] min-w-[44px] flex flex-col items-center justify-center text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 rounded-xl"
         >
-          <span className="w-10 h-10 rounded-full bg-black/50 backdrop-blur-md border border-white/15 flex items-center justify-center hover:bg-black/70 transition-transform active:scale-90">
+          <span className="w-10 h-10 rounded-full bg-black/45 backdrop-blur-md border border-white/15 flex items-center justify-center transition-transform active:scale-90">
             <Share2 className="w-5 h-5" />
           </span>
-          <span className="mt-0.5 text-[11px] font-medium tabular-nums drop-shadow">
+          <span className="mt-0.5 text-[10px] font-medium tabular-nums drop-shadow">
             {isCopied ? fy.copied : formatCompactNumber(video.shares, lang)}
           </span>
         </button>
@@ -226,7 +229,7 @@ export function VideoCard({
             className={`w-10 h-10 rounded-full backdrop-blur-md border flex items-center justify-center transition-colors ${
               dataSaverMode
                 ? 'bg-[#06B6D4]/25 border-[#06B6D4]/70 text-[#67E8F9]'
-                : 'bg-black/50 border-white/15 text-slate-200 hover:bg-black/70'
+                : 'bg-black/45 border-white/15 text-slate-200'
             }`}
           >
             {dataSaverMode ? <SignalLow className="w-4 h-4" /> : <Wifi className="w-4 h-4" />}
@@ -241,8 +244,8 @@ export function VideoCard({
         </button>
       </div>
 
-      {/* Bottom-Left Brief Creator Info & Max 2-Line Caption + Compact Pinned Trigger */}
-      <div className="absolute bottom-10 left-3.5 right-16 z-10 min-w-0">
+      {/* Bottom-Left Creator Info, 2-Line Caption, & Compact 1-Line Product Pill */}
+      <div className="absolute bottom-9 left-3.5 right-16 lg:right-4 z-10 min-w-0">
         <div className="flex items-center gap-2 min-w-0">
           <SafeImage
             src={video.storeAvatar}
@@ -270,19 +273,24 @@ export function VideoCard({
           </div>
         </div>
 
-        <p className="mt-2 text-xs sm:text-sm text-slate-100 leading-snug line-clamp-2 break-words">
+        <p className="mt-1.5 text-xs sm:text-sm text-slate-100 leading-snug line-clamp-2 break-words">
           {videoCaption}
         </p>
 
-        {/* Compact Single-Line Pinned Product Trigger */}
+        {/* Compact 1-Line Pinned Product Pill (Thumbnail + Truncated Name + Rupiah Price) */}
         <button
           type="button"
           onClick={onOpenProduct}
-          className="mt-2.5 inline-flex items-center gap-2 max-w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-black/60 backdrop-blur-md border border-white/15 hover:border-teal-400/60 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+          className="mt-2 inline-flex items-center gap-2 max-w-full min-h-[36px] pl-1 pr-3 py-1 rounded-full bg-black/55 backdrop-blur-md border border-white/15 hover:border-teal-400/60 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
         >
-          <ShoppingBag className="w-3.5 h-3.5 text-teal-300 shrink-0" aria-hidden="true" />
+          <SafeImage
+            src={product.image}
+            alt={productName}
+            fallbackLabel={productName}
+            className="w-6 h-6 rounded-full object-cover shrink-0 border border-white/15"
+          />
           <span className="text-xs font-medium text-white truncate min-w-0">{productName}</span>
-          <span className="text-xs font-bold text-teal-300 tabular-nums shrink-0">
+          <span className="text-xs font-bold text-teal-300 tabular-nums shrink-0 whitespace-nowrap">
             {formatRupiah(product.price)}
           </span>
         </button>

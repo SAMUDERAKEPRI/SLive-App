@@ -13,7 +13,7 @@ export function BottomNav({ lang, activeTab, onSelectTab }: BottomNavProps) {
 
   const items: { id: MainTab; label: string; icon: typeof PlaySquare }[] = [
     { id: 'foryou', label: t.tabs.foryou, icon: PlaySquare },
-    { id: 'live', label: t.tabs.live, icon: Radio },
+    { id: 'live', label: t.tabs.liveMobile, icon: Radio },
     { id: 'etalase', label: t.tabs.etalaseMobile, icon: ShoppingBag },
     { id: 'ekosistem', label: t.tabs.ekosistemMobile, icon: Layers },
   ];
@@ -23,7 +23,7 @@ export function BottomNav({ lang, activeTab, onSelectTab }: BottomNavProps) {
       aria-label={t.nav.bottomAria}
       className="md:hidden shrink-0 z-40 pb-safe bg-[#0B0F17]/95 backdrop-blur-md border-t border-white/[0.08]"
     >
-      <div className="h-16 grid grid-cols-4 items-center px-1.5">
+      <div className="h-16 grid grid-cols-4 items-center px-1">
         {items.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
