@@ -156,6 +156,10 @@ export const UI_TEXT = {
       viewersSuffix: 'penonton',
       activeChannelsLabel: 'Siaran Aktif',
       otherStreamsTitle: 'Siaran Live UMKM Lainnya',
+      closeRoom: 'Tutup Ruang Live',
+      emptyTitle: 'Belum ada siaran di kategori ini',
+      emptySubtitle: 'Pilih kategori lain atau lihat seluruh siaran UMKM Kepri yang sedang berlangsung.',
+      resetFilter: 'Semua Siaran',
     },
     etalase: {
       sectionAria: 'Etalase Produk UMKM Kepri',
@@ -491,6 +495,10 @@ export const UI_TEXT = {
       viewersSuffix: 'watching',
       activeChannelsLabel: 'Live Now',
       otherStreamsTitle: 'More Verified MSME Live Streams',
+      closeRoom: 'Close Live Room',
+      emptyTitle: 'No live streams in this category yet',
+      emptySubtitle: 'Pick another category or browse all active Kepri MSME broadcasts.',
+      resetFilter: 'All Streams',
     },
     etalase: {
       sectionAria: 'Kepri MSME Product Showcase',

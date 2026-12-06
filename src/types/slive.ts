@@ -112,6 +112,7 @@ export interface LiveStreamItem {
   viewers: number;
   category: Exclude<ProductCategory, 'Semua'>;
   posterImage: string;
+  videoUrl?: string;
   pinnedProductId: string;
   basketProductIds: string[];
   initialChat: LiveChatMessage[];
