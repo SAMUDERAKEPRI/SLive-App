@@ -356,6 +356,23 @@ export const UI_TEXT = {
       viewsLegend: 'Tayangan Video',
       clicksLegend: 'Klik SMessaging',
     },
+    ads: {
+      sponsoredBadge: 'Iklan · Sponsored',
+      testModePill: 'AdMob Test Mode',
+      nativeTitle: 'Slot Iklan Native Vertikal 9:16 SLive',
+      nativeDesc:
+        'Ruang iklan resmi Google AdMob untuk mendukung layanan gratis UMKM Kepulauan Riau di ekosistem SLive.',
+      nativeSlotNote: 'Unit iklan aktif otomatis menampilkan Native Ad di aplikasi Android APK.',
+      continueFeed: 'Lanjutkan Video UMKM',
+      swipeHint: 'Geser ke atas untuk melanjutkan feed video',
+      adUnitLabel: 'Slot Bersponsor',
+      boostBtn: 'Tonton Iklan untuk Naikkan Produk (Rewarded)',
+      boostLoading: 'Memuat Iklan Rewarded...',
+      boostSuccess:
+        'Iklan selesai ditonton! Produk UMKM Anda kini diprioritaskan di Etalase SLive.',
+      boostHint: 'Tonton 1 iklan singkat AdMob Rewarded untuk menaikkan prioritas produk toko Anda di Etalase.',
+      boostedBadge: 'Diprioritaskan',
+    },
   },
   en: {
     tabs: {
@@ -694,6 +711,23 @@ export const UI_TEXT = {
       chartTitle: 'Last 7 Days Trend (Views & SMessaging Clicks)',
       viewsLegend: 'Video Views',
       clicksLegend: 'SMessaging Clicks',
+    },
+    ads: {
+      sponsoredBadge: 'Ad · Sponsored',
+      testModePill: 'AdMob Test Mode',
+      nativeTitle: 'SLive 9:16 Vertical Native Ad Slot',
+      nativeDesc:
+        'Official Google AdMob placement supporting free discovery and showcase tools for Riau Islands MSMEs.',
+      nativeSlotNote: 'This unit automatically renders native ads inside the Android APK build.',
+      continueFeed: 'Continue MSME Videos',
+      swipeHint: 'Swipe up to continue watching the feed',
+      adUnitLabel: 'Sponsored Slot',
+      boostBtn: 'Watch Ad to Boost Product (Rewarded)',
+      boostLoading: 'Loading Rewarded Ad...',
+      boostSuccess:
+        'Reward earned! Your MSME products are now prioritized at the top of SLive Showcase.',
+      boostHint: 'Watch a short AdMob Rewarded video to boost your store products in Showcase.',
+      boostedBadge: 'Prioritized',
     },
   },
 } as const;

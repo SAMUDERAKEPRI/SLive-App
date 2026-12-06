@@ -10,10 +10,13 @@ import {
   MapPin,
   Plus,
   ShoppingBag,
+  Sparkles,
+  Tv,
   X,
 } from 'lucide-react';
 import { PRODUCT_CATEGORIES, formatCompactNumber, formatCurrency } from '../data/mockSliveData';
 import { CATEGORY_LABELS, UI_TEXT } from '../i18n/translations';
+import { showRewardVideoAd } from '../services/admobService';
 import type {
   CurrencyCode,
   Language,
@@ -33,12 +36,14 @@ interface ProfileViewProps {
   videos: ShortVideoItem[];
   likedIds: Record<string, boolean>;
   savedIds: Record<string, boolean>;
+  boostedProductIds?: Record<string, boolean>;
   onBack: () => void;
   onOpenAnalytics: () => void;
   onLogout: () => void;
   onInspectProduct: (product: UmkmProduct) => void;
   onJumpToForYou: () => void;
   onAddProductVideo: (input: NewProductVideoInput) => Promise<void>;
+  onBoostProducts?: (productIds: string[]) => void;
 }
 
 const IMAGE_PRESETS = [
@@ -56,17 +61,21 @@ export function ProfileView({
   videos,
   likedIds,
   savedIds,
+  boostedProductIds = {},
   onBack,
   onOpenAnalytics,
   onLogout,
   onInspectProduct,
   onJumpToForYou,
   onAddProductVideo,
+  onBoostProducts,
 }: ProfileViewProps) {
   const [subTab, setSubTab] = useState<'saved' | 'liked' | 'products'>('products');
   const [showAddForm, setShowAddForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState(false);
+  const [loadingRewardedAd, setLoadingRewardedAd] = useState(false);
+  const [boostSuccessMsg, setBoostSuccessMsg] = useState(false);
 
   const [name, setName] = useState('');
   const [category, setCategory] = useState<Exclude<ProductCategory, 'Semua'>>('Kuliner Kepri');
@@ -118,6 +127,21 @@ export function ProfileView({
       window.setTimeout(() => setSuccessMsg(false), 3000);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleWatchRewardedAd = async () => {
+    if (loadingRewardedAd) return;
+    setLoadingRewardedAd(true);
+    try {
+      const result = await showRewardVideoAd();
+      if (result.rewarded) {
+        onBoostProducts?.(myProducts.map((p) => p.id));
+        setBoostSuccessMsg(true);
+        window.setTimeout(() => setBoostSuccessMsg(false), 5000);
+      }
+    } finally {
+      setLoadingRewardedAd(false);
     }
   };
 
@@ -459,40 +483,86 @@ export function ProfileView({
       </div>
 
       {/* Sub-Tab Contents */}
-      {subTab === 'products' &&
-        (myProducts.length > 0 ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            {myProducts.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => onInspectProduct(p)}
-                className="rounded-2xl bg-[#131924] border border-white/[0.08] hover:border-teal-400/50 overflow-hidden text-left transition-colors"
-              >
-                <div className="aspect-square w-full bg-[#0B0F17]">
-                  <SafeImage
-                    src={p.image}
-                    alt={lang === 'en' ? p.nameEn : p.name}
-                    fallbackLabel={p.name}
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-                <div className="p-3 min-w-0">
-                  <p className="text-xs font-semibold text-white line-clamp-2">
-                    {lang === 'en' ? p.nameEn : p.name}
-                  </p>
-                  <p className="mt-1 text-xs font-bold text-teal-300 tabular-nums">
-                    {formatCurrency(p.price, currency)}
-                  </p>
-                </div>
-              </button>
-            ))}
+      {subTab === 'products' && (
+        <div className="space-y-4">
+          {/* AdMob Rewarded Ad Boost Banner for MSMEs */}
+          <div className="rounded-2xl bg-gradient-to-r from-[#132032] via-[#131924] to-[#132032] border border-amber-400/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
+                <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>AdMob Rewarded · SLive UMKM Boost</span>
+              </div>
+              <p className="text-xs text-slate-300 leading-relaxed">{t.ads.boostHint}</p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void handleWatchRewardedAd()}
+              disabled={loadingRewardedAd}
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-70 text-[#111827] text-xs font-bold inline-flex items-center justify-center gap-2 shrink-0 transition-colors"
+            >
+              <Tv className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{loadingRewardedAd ? t.ads.boostLoading : t.ads.boostBtn}</span>
+            </button>
           </div>
-        ) : (
-          <div className="rounded-2xl bg-[#131924] border border-white/[0.08] p-8 text-center text-xs text-slate-400">
-            {pt.emptyMyProducts}
-          </div>
-        ))}
+
+          {boostSuccessMsg && (
+            <div
+              role="status"
+              className="rounded-xl bg-emerald-500/15 border border-emerald-400/40 px-4 py-3 text-xs font-semibold text-emerald-300 flex items-center gap-2"
+            >
+              <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{t.ads.boostSuccess}</span>
+            </div>
+          )}
+
+          {myProducts.length > 0 ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {myProducts.map((p) => {
+                const isBoosted = Boolean(boostedProductIds[p.id]);
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => onInspectProduct(p)}
+                    className={`rounded-2xl bg-[#131924] border overflow-hidden text-left transition-colors ${
+                      isBoosted
+                        ? 'border-amber-400/60 ring-1 ring-amber-400/20'
+                        : 'border-white/[0.08] hover:border-teal-400/50'
+                    }`}
+                  >
+                    <div className="relative aspect-square w-full bg-[#0B0F17]">
+                      <SafeImage
+                        src={p.image}
+                        alt={lang === 'en' ? p.nameEn : p.name}
+                        fallbackLabel={p.name}
+                        className="w-full h-full object-cover"
+                      />
+                      {isBoosted && (
+                        <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-amber-400 text-[#111827] text-[10px] font-bold">
+                          {t.ads.boostedBadge}
+                        </span>
+                      )}
+                    </div>
+                    <div className="p-3 min-w-0">
+                      <p className="text-xs font-semibold text-white line-clamp-2">
+                        {lang === 'en' ? p.nameEn : p.name}
+                      </p>
+                      <p className="mt-1 text-xs font-bold text-teal-300 tabular-nums">
+                        {formatCurrency(p.price, currency)}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="rounded-2xl bg-[#131924] border border-white/[0.08] p-8 text-center text-xs text-slate-400">
+              {pt.emptyMyProducts}
+            </div>
+          )}
+        </div>
+      )}
 
       {subTab === 'saved' &&
         (savedVideos.length > 0 ? (

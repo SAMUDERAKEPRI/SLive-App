@@ -12,6 +12,7 @@ import { Sidebar } from './components/Sidebar';
 import { SmessagingPreviewToast } from './components/SmessagingPreviewToast';
 import { VideoFeed } from './components/VideoFeed';
 import { UI_TEXT } from './i18n/translations';
+import { initializeAdMob } from './services/admobService';
 import { sliveDataService } from './services/sliveDataService';
 import type {
   CurrencyCode,
@@ -87,6 +88,7 @@ export default function App() {
   const [savedIds, setSavedIds] = useState<Record<string, boolean>>(() =>
     sliveDataService.getSavedMap()
   );
+  const [boostedProductIds, setBoostedProductIds] = useState<Record<string, boolean>>({});
   const [commentsByVideo, setCommentsByVideo] = useState<Record<string, VideoComment[]>>(() =>
     sliveDataService.getCommentsMap(sliveDataService.getVideosSync())
   );
@@ -111,6 +113,7 @@ export default function App() {
       setVideos(loadedVideos);
       setCommentsByVideo(sliveDataService.getCommentsMap(loadedVideos));
     })();
+    void initializeAdMob();
     return () => {
       active = false;
     };
@@ -239,6 +242,25 @@ export default function App() {
     setUser(null);
   };
 
+  const handleBoostProducts = (productIds: string[]) => {
+    if (productIds.length === 0) return;
+    setBoostedProductIds((prev) => {
+      const next = { ...prev };
+      for (const id of productIds) {
+        next[id] = true;
+      }
+      return next;
+    });
+  };
+
+  const prioritizedProducts =
+    Object.keys(boostedProductIds).length === 0
+      ? products
+      : [
+          ...products.filter((p) => boostedProductIds[p.id]),
+          ...products.filter((p) => !boostedProductIds[p.id]),
+        ];
+
   const handleDeleteAccountData = async () => {
     await sliveDataService.deleteUserAccountAndData();
     setUser(null);
@@ -343,7 +365,7 @@ export default function App() {
           <EtalaseGrid
             lang={lang}
             currency={currency}
-            products={products}
+            products={prioritizedProducts}
             searchQuery={etalaseSearch}
             onSearchChange={setEtalaseSearch}
             onInspectProduct={setInspectedProduct}
@@ -356,10 +378,11 @@ export default function App() {
             lang={lang}
             currency={currency}
             user={user}
-            products={products}
+            products={prioritizedProducts}
             videos={videos}
             likedIds={likedIds}
             savedIds={savedIds}
+            boostedProductIds={boostedProductIds}
             dataSaverMode={dataSaverMode}
             defaultMuted={defaultMuted}
             notifPrefs={notifPrefs}
@@ -376,6 +399,7 @@ export default function App() {
             onOpenSmessaging={() => handleOpenSmessaging(null)}
             onInspectProduct={setInspectedProduct}
             onAddProductVideo={handleAddProductVideo}
+            onBoostProducts={handleBoostProducts}
             onOpenLegalRoute={handleOpenLegalRoute}
           />
         )}

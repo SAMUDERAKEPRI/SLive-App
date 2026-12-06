@@ -56,6 +56,7 @@ interface SettingsPageProps {
   videos: ShortVideoItem[];
   likedIds: Record<string, boolean>;
   savedIds: Record<string, boolean>;
+  boostedProductIds?: Record<string, boolean>;
   dataSaverMode: boolean;
   defaultMuted: boolean;
   notifPrefs: NotificationPrefs;
@@ -72,6 +73,7 @@ interface SettingsPageProps {
   onOpenSmessaging: () => void;
   onInspectProduct: (product: UmkmProduct) => void;
   onAddProductVideo: (input: NewProductVideoInput) => Promise<void>;
+  onBoostProducts?: (productIds: string[]) => void;
   onOpenLegalRoute: (route: '/privacy' | '/delete-account') => void;
 }
 
@@ -83,6 +85,7 @@ export function SettingsPage({
   videos,
   likedIds,
   savedIds,
+  boostedProductIds,
   dataSaverMode,
   defaultMuted,
   notifPrefs,
@@ -99,6 +102,7 @@ export function SettingsPage({
   onOpenSmessaging,
   onInspectProduct,
   onAddProductVideo,
+  onBoostProducts,
   onOpenLegalRoute,
 }: SettingsPageProps) {
   const [openFaq, setOpenFaq] = useState<number>(0);
@@ -179,6 +183,7 @@ export function SettingsPage({
           videos={videos}
           likedIds={likedIds}
           savedIds={savedIds}
+          boostedProductIds={boostedProductIds}
           onBack={() => onChangeSubPage('main')}
           onOpenAnalytics={() => onChangeSubPage('analytics')}
           onLogout={() => {
@@ -188,6 +193,7 @@ export function SettingsPage({
           onInspectProduct={onInspectProduct}
           onJumpToForYou={() => onNavigateTab('foryou')}
           onAddProductVideo={onAddProductVideo}
+          onBoostProducts={onBoostProducts}
         />
       </section>
     );

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BadgeCheck,
   Bookmark,
@@ -37,7 +37,12 @@ import type {
 import { CommentSheet } from './CommentSheet';
 import { ProductDrawer } from './ProductDrawer';
 import { SafeImage } from './SafeImage';
+import { SponsoredAdCard } from './SponsoredAdCard';
 import { VideoCard } from './VideoCard';
+
+type FeedEntry =
+  | { kind: 'video'; id: string; video: ShortVideoItem; videoIndex: number }
+  | { kind: 'ad'; id: string; slotNumber: number };
 
 interface VideoFeedProps {
   lang: Language;
@@ -91,8 +96,23 @@ export function VideoFeed({
     setIsMuted(defaultMuted);
   }, [defaultMuted]);
 
-  const safeIndex = Math.min(activeIndex, Math.max(0, videos.length - 1));
-  const currentVideo = videos[safeIndex];
+  const feedEntries = useMemo<FeedEntry[]>(() => {
+    const entries: FeedEntry[] = [];
+    let adCount = 0;
+    videos.forEach((video, idx) => {
+      entries.push({ kind: 'video', id: video.id, video, videoIndex: idx });
+      if ((idx + 1) % 5 === 0) {
+        adCount += 1;
+        entries.push({ kind: 'ad', id: `ad-slot-${adCount}`, slotNumber: adCount });
+      }
+    });
+    return entries;
+  }, [videos]);
+
+  const safeFeedIndex = Math.min(activeIndex, Math.max(0, feedEntries.length - 1));
+  const currentEntry = feedEntries[safeFeedIndex];
+  const currentVideo =
+    currentEntry?.kind === 'video' ? currentEntry.video : videos[0];
   const findProduct = useCallback(
     (productId: string) => products.find((p) => p.id === productId) ?? products[0],
     [products]
@@ -109,7 +129,7 @@ export function VideoFeed({
 
   const navigateIndex = useCallback(
     (idx: number) => {
-      const bounded = Math.max(0, Math.min(videos.length - 1, idx));
+      const bounded = Math.max(0, Math.min(feedEntries.length - 1, idx));
       setActiveIndex(bounded);
       const container = scrollContainerRef.current;
       if (container && container.clientHeight > 0) {
@@ -119,15 +139,15 @@ export function VideoFeed({
         });
       }
     },
-    [videos.length]
+    [feedEntries.length]
   );
 
   const handleScroll = () => {
     const container = scrollContainerRef.current;
     if (!container || container.clientHeight === 0) return;
     const nextIdx = Math.round(container.scrollTop / container.clientHeight);
-    const bounded = Math.max(0, Math.min(videos.length - 1, nextIdx));
-    if (bounded !== safeIndex) {
+    const bounded = Math.max(0, Math.min(feedEntries.length - 1, nextIdx));
+    if (bounded !== safeFeedIndex) {
       setActiveIndex(bounded);
     }
   };
@@ -145,16 +165,16 @@ export function VideoFeed({
 
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        navigateIndex(safeIndex + 1);
+        navigateIndex(safeFeedIndex + 1);
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        navigateIndex(safeIndex - 1);
+        navigateIndex(safeFeedIndex - 1);
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [safeIndex, commentsOpen, drawerProduct, navigateIndex, theaterOpen]);
+  }, [safeFeedIndex, commentsOpen, drawerProduct, navigateIndex, theaterOpen]);
 
   const handleShare = async (video: ShortVideoItem) => {
     const title = lang === 'en' ? video.titleEn : video.title;
@@ -224,22 +244,36 @@ export function VideoFeed({
           onScroll={handleScroll}
           className="w-full h-full overflow-y-auto snap-y snap-mandatory no-scrollbar overscroll-y-contain"
         >
-          {videos.map((video, idx) => {
+          {feedEntries.map((entry, feedIdx) => {
+            if (entry.kind === 'ad') {
+              return (
+                <div key={entry.id} className="w-full h-full snap-start snap-always shrink-0">
+                  <SponsoredAdCard
+                    lang={lang}
+                    slotNumber={entry.slotNumber}
+                    variant="fullscreen"
+                    onContinue={() => navigateIndex(feedIdx + 1)}
+                  />
+                </div>
+              );
+            }
+
+            const { video, videoIndex } = entry;
             const product = findProduct(video.pinnedProductId);
             const vidComments = commentsByVideo[video.id] ?? video.initialComments;
             const vidCommentTotal =
               video.commentsCount + (vidComments.length - video.initialComments.length);
 
             return (
-              <div key={video.id} className="w-full h-full snap-start snap-always shrink-0">
+              <div key={entry.id} className="w-full h-full snap-start snap-always shrink-0">
                 <VideoCard
                   lang={lang}
                   currency={currency}
                   video={video}
                   product={product}
-                  index={idx}
+                  index={videoIndex}
                   total={videos.length}
-                  isActive={idx === safeIndex}
+                  isActive={feedIdx === safeFeedIndex}
                   isMuted={isMuted}
                   autoPlayEnabled={autoPlayVideos}
                   dataSaverMode={dataSaverMode}
@@ -251,11 +285,11 @@ export function VideoFeed({
                   onToggleLike={() => onToggleLike(video.id)}
                   onToggleSave={() => onToggleSave(video.id)}
                   onOpenComments={() => {
-                    setActiveIndex(idx);
+                    setActiveIndex(feedIdx);
                     setCommentsOpen(true);
                   }}
                   onOpenProduct={() => {
-                    setActiveIndex(idx);
+                    setActiveIndex(feedIdx);
                     setDrawerProduct(product);
                   }}
                   onShare={() => void handleShare(video)}
@@ -304,7 +338,23 @@ export function VideoFeed({
         </div>
 
         <div className="grid grid-cols-3 xl:grid-cols-4 gap-5">
-          {videos.map((video, idx) => {
+          {feedEntries.map((entry, feedIdx) => {
+            if (entry.kind === 'ad') {
+              return (
+                <SponsoredAdCard
+                  key={entry.id}
+                  lang={lang}
+                  slotNumber={entry.slotNumber}
+                  variant="grid"
+                  onOpen={() => {
+                    setActiveIndex(feedIdx);
+                    setTheaterOpen(true);
+                  }}
+                />
+              );
+            }
+
+            const { video } = entry;
             const product = findProduct(video.pinnedProductId);
             const productName = lang === 'en' ? product.nameEn : product.name;
             const titleText = lang === 'en' ? video.titleEn : video.title;
@@ -322,7 +372,7 @@ export function VideoFeed({
                 <button
                   type="button"
                   onClick={() => {
-                    setActiveIndex(idx);
+                    setActiveIndex(feedIdx);
                     setTheaterOpen(true);
                   }}
                   className="relative aspect-[9/14] w-full overflow-hidden bg-[#070A10] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
@@ -433,50 +483,59 @@ export function VideoFeed({
             className="w-full max-w-5xl h-[86dvh] max-h-[820px] rounded-3xl bg-[#131924] border border-white/10 shadow-2xl overflow-hidden grid grid-cols-[auto_minmax(0,1fr)]"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Left: 9:16 Video Player + Up/Down Navigation */}
+            {/* Left: 9:16 Video or Sponsored Native Ad + Up/Down Navigation */}
             <div className="flex items-center gap-3 p-4 bg-[#070A10] h-full">
               <div className="h-full aspect-[9/16] rounded-2xl overflow-hidden border border-white/10">
-                <VideoCard
-                  lang={lang}
-                  currency={currency}
-                  video={currentVideo}
-                  product={currentProduct}
-                  index={safeIndex}
-                  total={videos.length}
-                  isActive
-                  isMuted={isMuted}
-                  autoPlayEnabled={autoPlayVideos}
-                  dataSaverMode={dataSaverMode}
-                  isLiked={isCurrentLiked}
-                  isSaved={isCurrentSaved}
-                  isCopied={copiedId === currentVideo.id}
-                  commentCount={currentCommentTotal}
-                  onToggleMute={() => setIsMuted((m) => !m)}
-                  onToggleLike={() => onToggleLike(currentVideo.id)}
-                  onToggleSave={() => onToggleSave(currentVideo.id)}
-                  onOpenComments={() => {}}
-                  onOpenProduct={() => setDrawerProduct(currentProduct)}
-                  onShare={() => void handleShare(currentVideo)}
-                />
+                {currentEntry?.kind === 'ad' ? (
+                  <SponsoredAdCard
+                    lang={lang}
+                    slotNumber={currentEntry.slotNumber}
+                    variant="fullscreen"
+                    onContinue={() => navigateIndex(safeFeedIndex + 1)}
+                  />
+                ) : (
+                  <VideoCard
+                    lang={lang}
+                    currency={currency}
+                    video={currentVideo}
+                    product={currentProduct}
+                    index={currentEntry?.kind === 'video' ? currentEntry.videoIndex : 0}
+                    total={videos.length}
+                    isActive
+                    isMuted={isMuted}
+                    autoPlayEnabled={autoPlayVideos}
+                    dataSaverMode={dataSaverMode}
+                    isLiked={isCurrentLiked}
+                    isSaved={isCurrentSaved}
+                    isCopied={copiedId === currentVideo.id}
+                    commentCount={currentCommentTotal}
+                    onToggleMute={() => setIsMuted((m) => !m)}
+                    onToggleLike={() => onToggleLike(currentVideo.id)}
+                    onToggleSave={() => onToggleSave(currentVideo.id)}
+                    onOpenComments={() => {}}
+                    onOpenProduct={() => setDrawerProduct(currentProduct)}
+                    onShare={() => void handleShare(currentVideo)}
+                  />
+                )}
               </div>
 
               <div className="flex flex-col items-center gap-2 shrink-0 select-none">
                 <button
                   type="button"
-                  onClick={() => navigateIndex(safeIndex - 1)}
-                  disabled={safeIndex === 0}
+                  onClick={() => navigateIndex(safeFeedIndex - 1)}
+                  disabled={safeFeedIndex === 0}
                   aria-label={fy.prevVideo}
                   className="w-10 h-10 rounded-full bg-[#131924] border border-white/10 text-white flex items-center justify-center hover:border-teal-400/50 hover:text-teal-300 disabled:opacity-35 disabled:pointer-events-none transition-colors"
                 >
                   <ChevronUp className="w-5 h-5" />
                 </button>
                 <span className="text-[11px] font-semibold text-slate-400 tabular-nums">
-                  {safeIndex + 1}/{videos.length}
+                  {safeFeedIndex + 1}/{feedEntries.length}
                 </span>
                 <button
                   type="button"
-                  onClick={() => navigateIndex(safeIndex + 1)}
-                  disabled={safeIndex === videos.length - 1}
+                  onClick={() => navigateIndex(safeFeedIndex + 1)}
+                  disabled={safeFeedIndex === feedEntries.length - 1}
                   aria-label={fy.nextVideo}
                   className="w-10 h-10 rounded-full bg-[#131924] border border-white/10 text-white flex items-center justify-center hover:border-teal-400/50 hover:text-teal-300 disabled:opacity-35 disabled:pointer-events-none transition-colors"
                 >
