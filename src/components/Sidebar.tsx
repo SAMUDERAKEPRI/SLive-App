@@ -1,27 +1,42 @@
-import { ExternalLink, Layers, PlaySquare, Radio, Search, ShoppingBag } from 'lucide-react';
+import {
+  BadgeCheck,
+  ExternalLink,
+  LogIn,
+  PlaySquare,
+  Radio,
+  Search,
+  Settings,
+  ShoppingBag,
+} from 'lucide-react';
 import { SMESSAGING_URL } from '../data/mockSliveData';
 import { UI_TEXT } from '../i18n/translations';
-import type { Language, MainTab } from '../types/slive';
+import type { Language, MainTab, SliveUser } from '../types/slive';
 import { PWAInstallButton } from './PWAStatus';
 import { SafeImage } from './SafeImage';
 
 interface SidebarProps {
   lang: Language;
   activeTab: MainTab;
+  user: SliveUser | null;
   searchQuery: string;
   onSearchSubmit: (query: string) => void;
   onChangeLang: (lang: Language) => void;
   onSelectTab: (tab: MainTab) => void;
+  onOpenAuth: () => void;
+  onOpenProfile: () => void;
   onOpenSmessaging: () => void;
 }
 
 export function Sidebar({
   lang,
   activeTab,
+  user,
   searchQuery,
   onSearchSubmit,
   onChangeLang,
   onSelectTab,
+  onOpenAuth,
+  onOpenProfile,
   onOpenSmessaging,
 }: SidebarProps) {
   const t = UI_TEXT[lang];
@@ -30,7 +45,7 @@ export function Sidebar({
     { id: 'foryou', label: t.tabs.foryou, icon: PlaySquare },
     { id: 'live', label: t.tabs.live, icon: Radio },
     { id: 'etalase', label: t.tabs.etalase, icon: ShoppingBag },
-    { id: 'ekosistem', label: t.tabs.ekosistem, icon: Layers },
+    { id: 'settings', label: t.tabs.settings, icon: Settings },
   ];
 
   const handleFormSubmit = (e: React.FormEvent) => {
@@ -108,8 +123,40 @@ export function Sidebar({
         </nav>
       </div>
 
-      {/* Bottom Section: ID | EN Toggle + Install + SMessaging CTA */}
+      {/* Bottom Section: Account / Login + ID | EN + SMessaging CTA */}
       <div className="space-y-2.5 pt-4 border-t border-white/[0.08]">
+        {user ? (
+          <button
+            type="button"
+            onClick={onOpenProfile}
+            className="w-full min-h-[44px] px-2.5 py-1.5 rounded-xl bg-[#131924] hover:bg-[#192232] border border-white/10 flex items-center gap-2.5 text-left transition-colors"
+          >
+            <SafeImage
+              src={user.avatar}
+              alt={user.name}
+              fallbackLabel={user.name}
+              fallbackVariant="avatar"
+              className="w-7 h-7 rounded-full object-cover object-top border border-teal-400/50 shrink-0"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1 text-xs font-semibold text-white min-w-0">
+                <span className="truncate">{user.name}</span>
+                {user.verified && <BadgeCheck className="w-3.5 h-3.5 text-teal-400 shrink-0" />}
+              </div>
+              <p className="text-[10px] text-slate-400 truncate">{user.username}</p>
+            </div>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onOpenAuth}
+            className="w-full min-h-[42px] px-3 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] border border-white/10 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+          >
+            <LogIn className="w-4 h-4 text-[#06B6D4] shrink-0" />
+            <span>{t.auth.loginBtn}</span>
+          </button>
+        )}
+
         <div className="flex items-center justify-between gap-2">
           <div
             role="group"

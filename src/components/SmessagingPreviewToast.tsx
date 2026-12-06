@@ -3,14 +3,15 @@ import { BadgeCheck, Check, Copy, ExternalLink, MessageCircle, X } from 'lucide-
 import {
   buildSmessagingMessage,
   buildSmessagingUrl,
-  formatRupiah,
+  formatCurrency,
 } from '../data/mockSliveData';
 import { UI_TEXT } from '../i18n/translations';
-import type { Language, ProductVariant, UmkmProduct } from '../types/slive';
+import type { CurrencyCode, Language, ProductVariant, UmkmProduct } from '../types/slive';
 import { SafeImage } from './SafeImage';
 
 interface SmessagingPreviewToastProps {
   lang: Language;
+  currency: CurrencyCode;
   product: UmkmProduct | null;
   variant?: ProductVariant | null;
   visible: boolean;
@@ -19,6 +20,7 @@ interface SmessagingPreviewToastProps {
 
 export function SmessagingPreviewToast({
   lang,
+  currency,
   product,
   variant,
   visible,
@@ -89,7 +91,7 @@ export function SmessagingPreviewToast({
             <>
               <span className="text-slate-500">·</span>
               <span className="text-teal-300 font-semibold tabular-nums shrink-0">
-                {formatRupiah(displayPrice)}
+                {formatCurrency(displayPrice, currency)}
               </span>
             </>
           )}

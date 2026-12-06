@@ -25,13 +25,13 @@ export function Navbar({
     { id: 'foryou', label: t.tabs.foryou },
     { id: 'live', label: t.tabs.live },
     { id: 'etalase', label: t.tabs.etalase },
-    { id: 'ekosistem', label: t.tabs.ekosistem },
+    { id: 'settings', label: t.tabs.settings },
   ];
 
   return (
-    <header className="lg:hidden sticky top-0 z-40 shrink-0 pt-[env(safe-area-inset-top)] bg-[#0B0F17]/90 backdrop-blur-md border-b border-white/[0.08]">
+    <header className="lg:hidden shrink-0 z-40 pt-[env(safe-area-inset-top)] bg-[#0B0F17]/95 backdrop-blur-md border-b border-white/[0.08]">
       <div className="max-w-6xl mx-auto h-12 md:h-14 px-3 sm:px-4 flex items-center justify-between gap-2">
-        {/* Left: Compact SLive Logo */}
+        {/* Mobile (<768px): Minimal Logo + Wordmark Only */}
         <button
           type="button"
           onClick={() => onSelectTab('foryou')}
@@ -74,8 +74,8 @@ export function Navbar({
           })}
         </nav>
 
-        {/* Right: Compact ID|EN Pill + Icon-first SMessaging Action */}
-        <div className="flex items-center gap-2 shrink-0">
+        {/* Tablet-only Controls (hidden on mobile <768px per clean minimal mobile header) */}
+        <div className="hidden md:flex items-center gap-2 shrink-0">
           <div
             role="group"
             aria-label={t.nav.languageAria}
@@ -114,10 +114,10 @@ export function Navbar({
             onClick={onOpenSmessaging}
             aria-label="SMessaging"
             title="SMessaging"
-            className="min-h-[36px] min-w-[36px] sm:px-3 rounded-full bg-teal-400 hover:bg-teal-300 text-[#051314] text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors"
+            className="min-h-[36px] px-3 rounded-full bg-teal-400 hover:bg-teal-300 text-[#051314] text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors"
           >
             <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span className="hidden sm:inline whitespace-nowrap">SMessaging</span>
+            <span className="whitespace-nowrap">SMessaging</span>
           </a>
         </div>
       </div>

@@ -1,37 +1,39 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BadgeCheck,
+  Bookmark,
   Heart,
   MessageSquare,
   Pause,
   Play,
   Share2,
   ShoppingBag,
-  SignalLow,
   Volume2,
   VolumeX,
-  Wifi,
 } from 'lucide-react';
-import { formatCompactNumber, formatRupiah } from '../data/mockSliveData';
+import { formatCompactNumber, formatCurrency } from '../data/mockSliveData';
 import { UI_TEXT } from '../i18n/translations';
-import type { Language, ShortVideoItem, UmkmProduct } from '../types/slive';
+import type { CurrencyCode, Language, ShortVideoItem, UmkmProduct } from '../types/slive';
 import { SafeImage } from './SafeImage';
 
 interface VideoCardProps {
   lang: Language;
+  currency: CurrencyCode;
   video: ShortVideoItem;
   product: UmkmProduct;
   index: number;
   total: number;
   isActive: boolean;
   isMuted: boolean;
+  autoPlayEnabled: boolean;
   dataSaverMode: boolean;
   isLiked: boolean;
+  isSaved: boolean;
   isCopied: boolean;
   commentCount: number;
   onToggleMute: () => void;
-  onToggleDataSaver: () => void;
   onToggleLike: () => void;
+  onToggleSave: () => void;
   onOpenComments: () => void;
   onOpenProduct: () => void;
   onShare: () => void;
@@ -39,25 +41,32 @@ interface VideoCardProps {
 
 export function VideoCard({
   lang,
+  currency,
   video,
   product,
   index,
   total,
   isActive,
   isMuted,
+  autoPlayEnabled,
   dataSaverMode,
   isLiked,
+  isSaved,
   isCopied,
   commentCount,
   onToggleMute,
-  onToggleDataSaver,
   onToggleLike,
+  onToggleSave,
   onOpenComments,
   onOpenProduct,
   onShare,
 }: VideoCardProps) {
-  const [isPlaying, setIsPlaying] = useState(true);
+  const [isPlaying, setIsPlaying] = useState(autoPlayEnabled);
   const [progress, setProgress] = useState(0);
+  const [videoFailed, setVideoFailed] = useState(false);
+  const [autoplayMutedFallback, setAutoplayMutedFallback] = useState(false);
+
+  const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const t = UI_TEXT[lang];
   const fy = t.forYou;
@@ -66,25 +75,116 @@ export function VideoCard({
   const videoCaption = lang === 'en' ? video.captionEn : video.caption;
   const productName = lang === 'en' ? product.nameEn : product.name;
   const likeTotal = video.likes + (isLiked ? 1 : 0);
+  const effectiveMuted = isMuted || autoplayMutedFallback;
+
+  useEffect(() => {
+    setVideoFailed(false);
+  }, [video.videoUrl]);
 
   useEffect(() => {
     if (isActive) {
       setProgress(0);
-      setIsPlaying(true);
+      setIsPlaying(autoPlayEnabled);
+      if (videoRef.current) {
+        videoRef.current.currentTime = 0;
+      }
     } else {
       setIsPlaying(false);
     }
-  }, [isActive]);
+  }, [isActive, autoPlayEnabled]);
 
+  // Real HTML5 <video> playback & safe autoplay sound policy handling
   useEffect(() => {
-    if (!isActive || !isPlaying) return;
-    const intervalMs = 150;
-    const step = (intervalMs / (video.durationSec * 1000)) * 100;
+    const el = videoRef.current;
+    if (!el || videoFailed) return;
+
+    el.muted = isMuted || autoplayMutedFallback;
+
+    if (!isActive || !isPlaying) {
+      el.pause();
+      return;
+    }
+
+    let cancelled = false;
+    const startPlayback = async () => {
+      try {
+        el.muted = isMuted || autoplayMutedFallback;
+        await el.play();
+      } catch {
+        if (cancelled) return;
+        // Browser/WebView blocked unmuted autoplay prior to user interaction -> play muted temporarily
+        if (!el.muted) {
+          setAutoplayMutedFallback(true);
+          el.muted = true;
+          try {
+            await el.play();
+          } catch {
+            // Keep clean poster state if device strictly blocks autoplay
+          }
+        }
+      }
+    };
+
+    void startPlayback();
+    return () => {
+      cancelled = true;
+    };
+  }, [isActive, isPlaying, isMuted, autoplayMutedFallback, videoFailed]);
+
+  // Automatically restore unmuted audio on the very first user gesture anywhere in the app
+  useEffect(() => {
+    if (!autoplayMutedFallback || !isActive) return;
+
+    const unlockSound = () => {
+      setAutoplayMutedFallback(false);
+      const el = videoRef.current;
+      if (el && !isMuted) {
+        el.muted = false;
+        void el.play().catch(() => {});
+      }
+    };
+
+    window.addEventListener('pointerdown', unlockSound, { once: true, passive: true });
+    window.addEventListener('keydown', unlockSound, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlockSound);
+      window.removeEventListener('keydown', unlockSound);
+    };
+  }, [autoplayMutedFallback, isActive, isMuted]);
+
+  // Fallback timer ONLY if <video> fails to decode on a constrained device (keeps 5s progress smooth)
+  useEffect(() => {
+    if (!videoFailed || !isActive || !isPlaying) return;
+    const intervalMs = 100;
+    const step = (intervalMs / 5000) * 100;
     const timer = window.setInterval(() => {
       setProgress((prev) => (prev + step >= 100 ? 0 : prev + step));
     }, intervalMs);
     return () => window.clearInterval(timer);
-  }, [isActive, isPlaying, video.durationSec]);
+  }, [videoFailed, isActive, isPlaying]);
+
+  const handleVideoTimeUpdate = () => {
+    const el = videoRef.current;
+    if (!el) return;
+    const dur = el.duration && Number.isFinite(el.duration) ? el.duration : 5;
+    setProgress(Math.min(100, (el.currentTime / dur) * 100));
+  };
+
+  const handleMuteButtonClick = () => {
+    if (autoplayMutedFallback) {
+      setAutoplayMutedFallback(false);
+      const el = videoRef.current;
+      if (el) {
+        el.muted = false;
+        void el.play().catch(() => {});
+      }
+      if (isMuted) {
+        onToggleMute();
+      }
+      return;
+    }
+    onToggleMute();
+  };
 
   return (
     <article className="relative w-full h-full bg-[#070A10] select-none overflow-hidden">
@@ -95,16 +195,32 @@ export function VideoCard({
         aria-label={isPlaying ? fy.pauseVideo : fy.playVideo}
         className="absolute inset-0 w-full h-full focus-visible:outline-none"
       >
-        <SafeImage
-          src={video.posterImage}
-          alt={videoTitle}
-          fallbackLabel={videoTitle}
-          className={`w-full h-full object-cover ${
-            isActive && isPlaying && !dataSaverMode
-              ? 'animate-ken-burns'
-              : 'animate-ken-burns-paused'
-          }`}
-        />
+        {!videoFailed ? (
+          <video
+            ref={videoRef}
+            src={video.videoUrl}
+            poster={video.posterImage}
+            playsInline
+            loop
+            autoPlay={isActive && autoPlayEnabled}
+            muted={effectiveMuted}
+            preload="auto"
+            onTimeUpdate={handleVideoTimeUpdate}
+            onError={() => setVideoFailed(true)}
+            className="w-full h-full object-cover"
+          />
+        ) : (
+          <SafeImage
+            src={video.posterImage}
+            alt={videoTitle}
+            fallbackLabel={videoTitle}
+            className={`w-full h-full object-cover ${
+              isActive && isPlaying && !dataSaverMode
+                ? 'animate-ken-burns'
+                : 'animate-ken-burns-paused'
+            }`}
+          />
+        )}
       </button>
 
       {/* Measured Contrast Scrim */}
@@ -113,9 +229,9 @@ export function VideoCard({
         aria-hidden="true"
       />
 
-      {/* Top Slim Pill Overlay (Index · Location · Quality) + Mobile Mute */}
+      {/* Top Slim Pill Overlay (Index · Location · Quality) + Mute Indicator */}
       <div className="absolute top-3 left-3 right-3 z-10 flex items-center justify-between gap-2 min-w-0">
-        <div className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-black/40 backdrop-blur-md border border-white/10 text-[11px] text-slate-200 min-w-0 max-w-[calc(100%-3rem)] lg:max-w-full">
+        <div className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-black/45 backdrop-blur-md border border-white/10 text-[11px] text-slate-200 min-w-0 max-w-[calc(100%-3.5rem)] lg:max-w-full">
           <span className="font-semibold tabular-nums shrink-0">
             {index + 1}/{total}
           </span>
@@ -131,15 +247,20 @@ export function VideoCard({
           </span>
         </div>
 
-        {/* Mobile Mute Button (Desktop Mute sits outside video frame) */}
+        {/* Audio Status Button (shows clear tap-for-sound pill if browser blocked autoplay sound) */}
         <button
           type="button"
-          onClick={onToggleMute}
-          aria-label={isMuted ? fy.unmute : fy.mute}
-          className="lg:hidden min-h-[44px] min-w-[44px] -mr-1 rounded-full flex items-center justify-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+          onClick={handleMuteButtonClick}
+          aria-label={effectiveMuted ? fy.unmute : fy.mute}
+          className="lg:hidden min-h-[40px] rounded-full flex items-center gap-1.5 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
         >
-          <span className="w-8 h-8 rounded-full bg-black/40 backdrop-blur-md border border-white/10 text-white flex items-center justify-center">
-            {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+          {autoplayMutedFallback && (
+            <span className="px-2.5 py-1 rounded-full bg-[#06B6D4]/90 text-[#051314] text-[10px] font-bold whitespace-nowrap shadow">
+              {fy.tapForSound}
+            </span>
+          )}
+          <span className="w-8 h-8 rounded-full bg-black/45 backdrop-blur-md border border-white/15 text-white flex items-center justify-center">
+            {effectiveMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
           </span>
         </button>
       </div>
@@ -153,13 +274,13 @@ export function VideoCard({
         </div>
       )}
 
-      {/* Mobile Bottom-Right Floating Actions (Hidden on Desktop where controls move outside) */}
+      {/* Mobile Bottom-Right Floating Actions */}
       <div className="lg:hidden absolute right-2 bottom-10 z-20 flex flex-col items-center gap-1.5">
         <button
           type="button"
           onClick={onToggleLike}
           aria-label={isLiked ? fy.unlike : fy.like}
-          className="min-h-[44px] min-w-[44px] flex flex-col items-center justify-center text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 rounded-xl"
+          className="min-h-[42px] min-w-[44px] flex flex-col items-center justify-center text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 rounded-xl"
         >
           <span
             className={`w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-md border transition-transform active:scale-90 ${
@@ -179,7 +300,7 @@ export function VideoCard({
           type="button"
           onClick={onOpenComments}
           aria-label={fy.openComments}
-          className="min-h-[44px] min-w-[44px] flex flex-col items-center justify-center text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 rounded-xl"
+          className="min-h-[42px] min-w-[44px] flex flex-col items-center justify-center text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 rounded-xl"
         >
           <span className="w-10 h-10 rounded-full bg-black/45 backdrop-blur-md border border-white/15 flex items-center justify-center transition-transform active:scale-90">
             <MessageSquare className="w-5 h-5" />
@@ -191,9 +312,29 @@ export function VideoCard({
 
         <button
           type="button"
+          onClick={onToggleSave}
+          aria-label={isSaved ? fy.unsave : fy.save}
+          className="min-h-[42px] min-w-[44px] flex flex-col items-center justify-center text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 rounded-xl"
+        >
+          <span
+            className={`w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-md border transition-transform active:scale-90 ${
+              isSaved
+                ? 'bg-amber-400/25 border-amber-300/70 text-amber-300'
+                : 'bg-black/45 border-white/15 text-white'
+            }`}
+          >
+            <Bookmark className={`w-5 h-5 ${isSaved ? 'fill-amber-300' : ''}`} />
+          </span>
+          <span className="mt-0.5 text-[10px] font-medium drop-shadow whitespace-nowrap">
+            {fy.save}
+          </span>
+        </button>
+
+        <button
+          type="button"
           onClick={onOpenProduct}
           aria-label={fy.pinnedButton}
-          className="min-h-[44px] min-w-[44px] flex flex-col items-center justify-center text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 rounded-xl"
+          className="min-h-[42px] min-w-[44px] flex flex-col items-center justify-center text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 rounded-xl"
         >
           <span className="w-10 h-10 rounded-full bg-teal-400 text-[#051314] border border-teal-300 flex items-center justify-center shadow-lg transition-transform active:scale-90">
             <ShoppingBag className="w-5 h-5" />
@@ -207,39 +348,13 @@ export function VideoCard({
           type="button"
           onClick={onShare}
           aria-label={fy.share}
-          className="min-h-[44px] min-w-[44px] flex flex-col items-center justify-center text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 rounded-xl"
+          className="min-h-[42px] min-w-[44px] flex flex-col items-center justify-center text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 rounded-xl"
         >
           <span className="w-10 h-10 rounded-full bg-black/45 backdrop-blur-md border border-white/15 flex items-center justify-center transition-transform active:scale-90">
             <Share2 className="w-5 h-5" />
           </span>
           <span className="mt-0.5 text-[10px] font-medium tabular-nums drop-shadow">
             {isCopied ? fy.copied : formatCompactNumber(video.shares, lang)}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onToggleDataSaver}
-          aria-pressed={dataSaverMode}
-          aria-label={t.dataSaver.fullLabel}
-          title={t.dataSaver.tooltip}
-          className="min-h-[44px] min-w-[44px] flex flex-col items-center justify-center text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 rounded-xl"
-        >
-          <span
-            className={`w-10 h-10 rounded-full backdrop-blur-md border flex items-center justify-center transition-colors ${
-              dataSaverMode
-                ? 'bg-[#06B6D4]/25 border-[#06B6D4]/70 text-[#67E8F9]'
-                : 'bg-black/45 border-white/15 text-slate-200'
-            }`}
-          >
-            {dataSaverMode ? <SignalLow className="w-4 h-4" /> : <Wifi className="w-4 h-4" />}
-          </span>
-          <span
-            className={`mt-0.5 text-[10px] font-semibold drop-shadow whitespace-nowrap ${
-              dataSaverMode ? 'text-[#67E8F9]' : 'text-slate-200'
-            }`}
-          >
-            {fy.dataSaverShort}
           </span>
         </button>
       </div>
@@ -277,7 +392,7 @@ export function VideoCard({
           {videoCaption}
         </p>
 
-        {/* Compact 1-Line Pinned Product Pill (Thumbnail + Truncated Name + Rupiah Price) */}
+        {/* Compact 1-Line Pinned Product Pill (Thumbnail + Truncated Name + Currency Price) */}
         <button
           type="button"
           onClick={onOpenProduct}
@@ -291,12 +406,12 @@ export function VideoCard({
           />
           <span className="text-xs font-medium text-white truncate min-w-0">{productName}</span>
           <span className="text-xs font-bold text-teal-300 tabular-nums shrink-0 whitespace-nowrap">
-            {formatRupiah(product.price)}
+            {formatCurrency(product.price, currency)}
           </span>
         </button>
       </div>
 
-      {/* Bottom Progress Bar */}
+      {/* Bottom 5-Second Progress Bar */}
       <div className="absolute bottom-2.5 left-3.5 right-3.5 z-10 flex items-center gap-2.5">
         <button
           type="button"
@@ -308,13 +423,11 @@ export function VideoCard({
         </button>
         <div className="flex-1 h-1 bg-white/20 rounded-full overflow-hidden">
           <div
-            className="h-full bg-teal-400 rounded-full transition-[width] duration-150 ease-linear"
+            className="h-full bg-teal-400 rounded-full transition-[width] duration-100 ease-linear"
             style={{ width: `${progress}%` }}
           />
         </div>
-        <span className="text-[11px] text-slate-300 tabular-nums shrink-0">
-          0:{video.durationSec.toString().padStart(2, '0')}
-        </span>
+        <span className="text-[11px] text-slate-300 tabular-nums shrink-0">0:05</span>
       </div>
     </article>
   );

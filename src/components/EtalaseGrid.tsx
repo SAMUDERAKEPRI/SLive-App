@@ -9,18 +9,25 @@ import {
 } from 'lucide-react';
 import {
   PRODUCT_CATEGORIES,
-  UMKM_PRODUCTS,
   buildSmessagingMessage,
   buildSmessagingUrl,
   formatCompactNumber,
-  formatRupiah,
+  formatCurrency,
 } from '../data/mockSliveData';
 import { CATEGORY_LABELS, UI_TEXT } from '../i18n/translations';
-import type { Language, ProductCategory, ProductVariant, UmkmProduct } from '../types/slive';
+import type {
+  CurrencyCode,
+  Language,
+  ProductCategory,
+  ProductVariant,
+  UmkmProduct,
+} from '../types/slive';
 import { SafeImage } from './SafeImage';
 
 interface EtalaseGridProps {
   lang: Language;
+  currency: CurrencyCode;
+  products: UmkmProduct[];
   searchQuery: string;
   onSearchChange: (value: string) => void;
   onInspectProduct: (product: UmkmProduct) => void;
@@ -29,6 +36,8 @@ interface EtalaseGridProps {
 
 export function EtalaseGrid({
   lang,
+  currency,
+  products,
   searchQuery,
   onSearchChange,
   onInspectProduct,
@@ -42,7 +51,7 @@ export function EtalaseGrid({
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return UMKM_PRODUCTS.filter((item) => {
+    return products.filter((item) => {
       const matchCategory = selectedCategory === 'Semua' || item.category === selectedCategory;
       const matchQuery =
         !q ||
@@ -53,7 +62,7 @@ export function EtalaseGrid({
         item.storeLocation.toLowerCase().includes(q);
       return matchCategory && matchQuery;
     });
-  }, [selectedCategory, searchQuery]);
+  }, [products, selectedCategory, searchQuery]);
 
   const handleBuyClick = async (product: UmkmProduct) => {
     const autoMessage = buildSmessagingMessage(product, null, lang);
@@ -70,13 +79,13 @@ export function EtalaseGrid({
   return (
     <section
       aria-label={et.sectionAria}
-      className="w-full max-w-6xl mx-auto px-3 sm:px-4 lg:px-6 py-4 lg:py-8 overflow-x-hidden"
+      className="w-full max-w-6xl mx-auto px-3 sm:px-4 lg:px-6 py-3 md:py-5 lg:py-8 overflow-x-hidden"
     >
-      {/* Storefront Header & Search */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3.5 pb-5 border-b border-white/[0.08] min-w-0">
-        <div className="min-w-0">
+      {/* Storefront Header (hidden on Mobile <768px for ultra-clean compact top) & Search */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 md:pb-5 md:border-b md:border-white/[0.08] min-w-0">
+        <div className="hidden md:block min-w-0">
           <p className="text-xs font-semibold text-[#06B6D4] truncate">{et.kicker}</p>
-          <h1 className="mt-1 text-xl sm:text-3xl font-bold text-white tracking-tight text-balance">
+          <h1 className="mt-1 text-2xl lg:text-3xl font-bold text-white tracking-tight text-balance">
             {et.title}
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-slate-400 max-w-xl line-clamp-2">
@@ -106,7 +115,7 @@ export function EtalaseGrid({
       </div>
 
       {/* Category Filter Buttons */}
-      <div className="mt-4 w-full max-w-full overflow-x-auto no-scrollbar pb-1">
+      <div className="mt-3 md:mt-4 w-full max-w-full overflow-x-auto no-scrollbar pb-1">
         <div className="flex items-center gap-2 w-max">
           {PRODUCT_CATEGORIES.map((category) => {
             const isActive = selectedCategory === category;
@@ -203,7 +212,7 @@ export function EtalaseGrid({
                     {/* Price & Rating Row */}
                     <div className="mt-2 flex flex-col gap-0.5 min-w-0">
                       <span className="text-sm sm:text-base font-bold text-teal-300 tabular-nums truncate">
-                        {formatRupiah(product.price)}
+                        {formatCurrency(product.price, currency)}
                       </span>
                       <div className="flex items-center gap-1 text-[10px] sm:text-[11px] text-slate-400 tabular-nums min-w-0">
                         <Star

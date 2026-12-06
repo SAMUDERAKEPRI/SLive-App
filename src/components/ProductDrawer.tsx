@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
 import {
   BadgeCheck,
+  Check,
+  Globe,
   MapPin,
   MessageCircle,
   Package,
+  Share2,
   ShieldCheck,
   Star,
   X,
@@ -12,14 +15,16 @@ import {
   buildSmessagingMessage,
   buildSmessagingUrl,
   formatCompactNumber,
+  formatCurrency,
   formatRupiah,
 } from '../data/mockSliveData';
 import { CATEGORY_LABELS, UI_TEXT } from '../i18n/translations';
-import type { Language, ProductVariant, UmkmProduct } from '../types/slive';
+import type { CurrencyCode, Language, ProductVariant, UmkmProduct } from '../types/slive';
 import { SafeImage } from './SafeImage';
 
 interface ProductDrawerProps {
   lang: Language;
+  currency: CurrencyCode;
   product: UmkmProduct | null;
   basketProducts?: UmkmProduct[];
   onSelectProduct?: (product: UmkmProduct) => void;
@@ -46,6 +51,7 @@ function getDefaultVariant(product: UmkmProduct | null): ProductVariant | null {
 
 export function ProductDrawer({
   lang,
+  currency,
   product,
   basketProducts,
   onSelectProduct,
@@ -53,9 +59,11 @@ export function ProductDrawer({
   onOpenSmessaging,
 }: ProductDrawerProps) {
   const [selectedVariant, setSelectedVariant] = useState<ProductVariant | null>(null);
+  const [copiedShare, setCopiedShare] = useState(false);
 
   useEffect(() => {
     setSelectedVariant(getDefaultVariant(product));
+    setCopiedShare(false);
   }, [product]);
 
   useEffect(() => {
@@ -84,6 +92,11 @@ export function ProductDrawer({
   const autoMessage = buildSmessagingMessage(product, selectedVariant, lang);
   const targetUrl = buildSmessagingUrl(product, selectedVariant, lang);
 
+  const shippingLabel =
+    lang === 'en'
+      ? product.shippingScopeEn ?? product.shippingScope ?? t.badges.shippingDefault
+      : product.shippingScope ?? t.badges.shippingDefault;
+
   const handleCtaClick = async () => {
     try {
       if (navigator.clipboard?.writeText) {
@@ -93,6 +106,31 @@ export function ProductDrawer({
       // Clipboard fallback may be blocked in sandboxed frames
     }
     onOpenSmessaging?.(product, selectedVariant);
+  };
+
+  const handleShareProduct = async () => {
+    const shareText = `${productName} (${formatCurrency(displayPrice, currency)}) — ${product.storeName} di SLive`;
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: productName,
+          text: shareText,
+          url: window.location.href,
+        });
+        return;
+      } catch {
+        // Fallback to clipboard copy
+      }
+    }
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(window.location.href);
+      }
+    } catch {
+      // Ignore clipboard restriction
+    }
+    setCopiedShare(true);
+    window.setTimeout(() => setCopiedShare(false), 2000);
   };
 
   return (
@@ -110,19 +148,36 @@ export function ProductDrawer({
         {/* Drag Handle (Mobile) & Top Bar */}
         <div className="shrink-0 px-4 pt-3 pb-3 border-b border-white/[0.08]">
           <div className="sm:hidden w-10 h-1.5 bg-slate-700 rounded-full mx-auto mb-2.5" />
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-medium text-teal-300 truncate min-w-0">
               {product.isPilotUmkm ? `${t.badges.pilotUmkmFull} · ` : ''}
               {categoryLabel}
             </p>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label={t.cta.closeDetail}
-              className="min-h-[44px] min-w-[44px] -mr-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/[0.06] flex items-center justify-center shrink-0 transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
+            <div className="flex items-center gap-1 shrink-0 -mr-2">
+              <button
+                type="button"
+                onClick={() => void handleShareProduct()}
+                aria-label={t.forYou.share}
+                className="min-h-[40px] px-2.5 rounded-xl text-slate-300 hover:text-white hover:bg-white/[0.06] inline-flex items-center gap-1 text-xs transition-colors"
+              >
+                {copiedShare ? (
+                  <>
+                    <Check className="w-4 h-4 text-teal-400" />
+                    <span className="text-teal-300 font-medium">{t.forYou.copied}</span>
+                  </>
+                ) : (
+                  <Share2 className="w-4 h-4" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label={t.cta.closeDetail}
+                className="min-h-[44px] min-w-[44px] rounded-xl text-slate-400 hover:text-white hover:bg-white/[0.06] flex items-center justify-center shrink-0 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
           </div>
         </div>
 
@@ -156,7 +211,7 @@ export function ProductDrawer({
                       <div className="min-w-0 text-left">
                         <p className="text-xs font-medium truncate">{itemLabel}</p>
                         <p className="text-[11px] font-bold text-teal-300 tabular-nums">
-                          {formatRupiah(item.price)}
+                          {formatCurrency(item.price, currency)}
                         </p>
                       </div>
                     </button>
@@ -187,11 +242,16 @@ export function ProductDrawer({
 
               <div className="mt-1.5 flex items-baseline gap-2 flex-wrap">
                 <span className="text-xl font-bold text-teal-300 tabular-nums">
-                  {formatRupiah(displayPrice)}
+                  {formatCurrency(displayPrice, currency)}
                 </span>
+                {currency !== 'IDR' && (
+                  <span className="text-xs text-slate-400 tabular-nums">
+                    ({formatRupiah(displayPrice)})
+                  </span>
+                )}
                 {!selectedVariant && product.originalPrice && (
                   <span className="text-xs text-slate-500 line-through tabular-nums">
-                    {formatRupiah(product.originalPrice)}
+                    {formatCurrency(product.originalPrice, currency)}
                   </span>
                 )}
               </div>
@@ -209,24 +269,37 @@ export function ProductDrawer({
             </div>
           </div>
 
-          {/* Halal & P-IRT Legal Badges */}
-          {(product.halalId || displayPirt) && (
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-              {product.halalId && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 font-medium">
-                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span className="truncate">
-                    {t.badges.halalIndonesia} ({product.halalId})
-                  </span>
-                </span>
-              )}
-              {displayPirt && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-cyan-500/10 border border-cyan-400/25 text-cyan-200 font-medium">
-                  <span>P-IRT {displayPirt}</span>
-                </span>
-              )}
+          {/* Trust Passport: Verified Legalitas, Export-Ready, Halal, P-IRT & Shipping Scope */}
+          <div className="rounded-xl bg-[#0B0F17]/75 border border-emerald-400/20 p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-300">
+                <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{t.badges.exportReady}</span>
+              </span>
+              <span className="inline-flex items-center gap-1 text-[11px] text-[#67E8F9] font-medium">
+                <Globe className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{shippingLabel}</span>
+              </span>
             </div>
-          )}
+
+            {(product.halalId || displayPirt) && (
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                {product.halalId && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 font-medium">
+                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">
+                      {t.badges.halalIndonesia} ({product.halalId})
+                    </span>
+                  </span>
+                )}
+                {displayPirt && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-cyan-500/10 border border-cyan-400/25 text-cyan-200 font-medium">
+                    <span>P-IRT {displayPirt}</span>
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
 
           {/* Flavor / Weight Variant Selector */}
           {product.variants && product.variants.length > 0 && (
@@ -249,7 +322,7 @@ export function ProductDrawer({
                     >
                       <p className="font-semibold truncate">{variantLabel}</p>
                       <p className="text-[11px] text-teal-300 tabular-nums mt-0.5">
-                        {formatRupiah(variant.price)}
+                        {formatCurrency(variant.price, currency)}
                       </p>
                     </button>
                   );

@@ -1,4 +1,5 @@
 import type {
+  CurrencyCode,
   Language,
   LiveStreamItem,
   ProductCategory,
@@ -15,12 +16,35 @@ export const VINANA_HALAL_ID = 'ID21110021064571224';
 export const VINANA_LOCATION = 'Kampung Bugis, Kota Tanjungpinang, Kepri';
 export const VINANA_LOCATION_EN = 'Kampung Bugis, Tanjungpinang, Riau Islands';
 
+export const CURRENCIES: CurrencyCode[] = ['IDR', 'SGD', 'MYR', 'USD'];
+
+const CURRENCY_DIVISOR: Record<CurrencyCode, number> = {
+  IDR: 1,
+  SGD: 11800,
+  MYR: 3550,
+  USD: 15900,
+};
+
 export function formatRupiah(amount: number): string {
   return new Intl.NumberFormat('id-ID', {
     style: 'currency',
     currency: 'IDR',
     maximumFractionDigits: 0,
   }).format(amount);
+}
+
+export function formatCurrency(amountIdr: number, currency: CurrencyCode = 'IDR'): string {
+  if (currency === 'IDR') {
+    return formatRupiah(amountIdr);
+  }
+  const converted = amountIdr / CURRENCY_DIVISOR[currency];
+  if (currency === 'SGD') {
+    return `S$ ${converted.toFixed(2)}`;
+  }
+  if (currency === 'MYR') {
+    return `RM ${converted.toFixed(2)}`;
+  }
+  return `$${converted.toFixed(2)}`;
 }
 
 export function formatCompactNumber(num: number, lang: Language = 'id'): string {
@@ -63,12 +87,8 @@ export function buildSmessagingUrl(
   lang: Language = 'id'
 ): string {
   const autoMessage = buildSmessagingMessage(product, variant, lang);
-  const sellerName = product
-    ? product.ownerName
-      ? `${product.storeName} (${product.ownerName})`
-      : product.storeName
-    : 'SLive UMKM Kepri';
-  return `${SMESSAGING_URL}?text=${encodeURIComponent(autoMessage)}&seller=${encodeURIComponent(sellerName)}&source=slive`;
+  const targetHandle = product?.smessagingHandle?.trim().replace(/^@+/, '') || 'admin.slive';
+  return `${SMESSAGING_URL}?to=${encodeURIComponent(targetHandle)}&text=${encodeURIComponent(autoMessage)}&source=slive`;
 }
 
 export const PRODUCT_CATEGORIES: ProductCategory[] = [
@@ -162,6 +182,9 @@ export const UMKM_PRODUCTS: UmkmProduct[] = [
     storeLocationEn: VINANA_LOCATION_EN,
     verified: true,
     isPilotUmkm: true,
+    exportReady: true,
+    shippingScope: 'Kepri · Nasional · Batam–Singapura',
+    shippingScopeEn: 'Kepri · Nationwide · Batam–Singapore',
     halalId: VINANA_HALAL_ID,
     pirtNumber: '2.14.21.72.01.0659-26',
     category: 'Kuliner Kepri',
@@ -175,6 +198,7 @@ export const UMKM_PRODUCTS: UmkmProduct[] = [
     descriptionEn:
       'Crispy horn banana chips handcrafted by Ibu Lisma Martina in Kampung Bugis, Tanjungpinang. Made from selected horn bananas, butter, sea salt, and savory seasoning with zero preservatives. Officially certified Halal Indonesia and P-IRT.',
     smessagingUrl: SMESSAGING_URL,
+    smessagingHandle: 'vinanachips.tpi',
     variants: VINANA_VARIANTS,
   },
   {
@@ -202,6 +226,7 @@ export const UMKM_PRODUCTS: UmkmProduct[] = [
     descriptionEn:
       'Family 500g pack of VINANA Chips Horn Banana Crisps in savory Salty Flavor. Hygienically produced at Jl. Abdul Rahman Kampung Bugis, Tanjungpinang with official P-IRT and Halal Indonesia certification.',
     smessagingUrl: SMESSAGING_URL,
+    smessagingHandle: 'vinanachips.tpi',
     variants: VINANA_VARIANTS,
   },
   {
@@ -229,6 +254,7 @@ export const UMKM_PRODUCTS: UmkmProduct[] = [
     descriptionEn:
       'Signature Sweet Flavor pairing delicate caramel sweetness with thinly sliced crispy horn bananas by VINANA Chips. Ideal for daily snacking and Tanjungpinang souvenirs.',
     smessagingUrl: SMESSAGING_URL,
+    smessagingHandle: 'vinanachips.tpi',
     variants: VINANA_VARIANTS,
   },
   {
@@ -256,6 +282,7 @@ export const UMKM_PRODUCTS: UmkmProduct[] = [
     descriptionEn:
       'Generous 500g pack of VINANA Chips Horn Banana Crisps in Sweet Flavor. Long-lasting crispness produced under Tanjungpinang P-IRT and Halal Indonesia standards.',
     smessagingUrl: SMESSAGING_URL,
+    smessagingHandle: 'vinanachips.tpi',
     variants: VINANA_VARIANTS,
   },
   {
@@ -284,6 +311,7 @@ export const UMKM_PRODUCTS: UmkmProduct[] = [
     descriptionEn:
       '1 Kilogram Value Pack of VINANA Chips Horn Banana Crisps — choose Salty or Sweet flavor directly in the variant options before messaging the seller on SMessaging.',
     smessagingUrl: SMESSAGING_URL,
+    smessagingHandle: 'vinanachips.tpi',
     variants: VINANA_VARIANTS,
   },
 
@@ -308,6 +336,7 @@ export const UMKM_PRODUCTS: UmkmProduct[] = [
     descriptionEn:
       'Slow-roasted coastal Riau Islands belacan chili paste blended with premium shrimp paste and calamansi lime, sealed in an airtight glass jar alongside crispy gonggong sea-snail crackers.',
     smessagingUrl: SMESSAGING_URL,
+    smessagingHandle: 'dapurpesisir.tpi',
   },
   {
     id: 'prod-batik-gonggong',
@@ -329,6 +358,7 @@ export const UMKM_PRODUCTS: UmkmProduct[] = [
     descriptionEn:
       '2-meter primisima cotton fabric featuring iconic Gonggong shell and Riau Islands sea-wave motifs, hand-crafted by local artisans in deep indigo and gold accents.',
     smessagingUrl: SMESSAGING_URL,
+    smessagingHandle: 'batikgonggong.kepri',
   },
   {
     id: 'prod-kopi-o',
@@ -349,6 +379,7 @@ export const UMKM_PRODUCTS: UmkmProduct[] = [
     descriptionEn:
       'Traditional dark-roasted robusta blend inspired by historic Pelantar coffee shops in Tanjungpinang. Rich caramelized aroma and full body for authentic Kopi O.',
     smessagingUrl: SMESSAGING_URL,
+    smessagingHandle: 'kopipelantar2',
   },
   {
     id: 'prod-kerupuk-atom',
@@ -370,6 +401,7 @@ export const UMKM_PRODUCTS: UmkmProduct[] = [
     descriptionEn:
       'Crispy snack made from fresh Anambas Islands mackerel caught by local fishermen with no preservatives. Packed in foil-lined kraft pouches for lasting crunch.',
     smessagingUrl: SMESSAGING_URL,
+    smessagingHandle: 'kerupukanambas',
   },
   {
     id: 'prod-tas-pandan',
@@ -391,6 +423,7 @@ export const UMKM_PRODUCTS: UmkmProduct[] = [
     descriptionEn:
       'Handwoven tote crafted from dried coastal sea-pandan leaves with hand-stitched handles by Batam coastal artisans. Includes cotton lining and wooden toggle.',
     smessagingUrl: SMESSAGING_URL,
+    smessagingHandle: 'nusakraft.batam',
   },
   {
     id: 'prod-hamper-bintan',
@@ -412,6 +445,7 @@ export const UMKM_PRODUCTS: UmkmProduct[] = [
     descriptionEn:
       'Exclusive vacuum-sealed gift box containing crispy anchovies, savory Bintan bilis fish, bottled bilis chili sauce, and prawn crackers ready for nationwide shipping.',
     smessagingUrl: SMESSAGING_URL,
+    smessagingHandle: 'dapurnusantara.bintan',
   },
 ];
 
@@ -432,11 +466,12 @@ export const SHORT_VIDEOS: ShortVideoItem[] = [
       'Pilot UMKM Terverifikasi SLive dari Kampung Bugis, Tanjungpinang. Irisan pisang tanduk renyah dengan varian Rasa Asin & Rasa Manis (250g, 500g, hingga Paket Hemat 1 Kg). Halal ID21110021064571224 & P-IRT resmi.',
     captionEn:
       'SLive Verified Pilot MSME from Kampung Bugis, Tanjungpinang. Crispy horn banana chips in Salty & Sweet flavors (250g, 500g, and 1 Kg Value Pack). Certified Halal ID21110021064571224 & Official P-IRT.',
-    durationSec: 30,
+    durationSec: 5,
     likes: 5940,
     commentsCount: 312,
     shares: 618,
     posterImage: '/products/1.jpg',
+    videoUrl: '/videos/vid-vinana.mp4',
     pinnedProductId: 'prod-vinana-asin-250',
     initialComments: [
       {
@@ -470,11 +505,12 @@ export const SHORT_VIDEOS: ShortVideoItem[] = [
       'Bukan sekadar pedas—belacan udang segar disangrai lambat biar wangi gurihnya nempel di lidah. Cocok disantap bareng kerupuk gonggong hangat.',
     captionEn:
       'More than heat—fresh shrimp belacan is slow-roasted for deep savory aroma, paired perfectly with warm crispy gonggong crackers.',
-    durationSec: 28,
+    durationSec: 5,
     likes: 4820,
     commentsCount: 214,
     shares: 389,
     posterImage: '/src/assets/images/umkm_sambal_gonggong_1796462497916.jpg',
+    videoUrl: '/videos/vid-1.mp4',
     pinnedProductId: 'prod-sambal-kepri',
     initialComments: [
       {
@@ -508,11 +544,12 @@ export const SHORT_VIDEOS: ShortVideoItem[] = [
       'Setiap helai batik membawa cerita maritim Kepulauan Riau. Stok edisi terbatas bulan ini tersedia untuk pemesanan seragam maupun koleksi pribadi.',
     captionEn:
       'Every batik cloth carries the maritime heritage of the Riau Islands. Limited monthly batch available for custom uniforms or personal collection.',
-    durationSec: 34,
+    durationSec: 5,
     likes: 3190,
     commentsCount: 142,
     shares: 510,
     posterImage: '/src/assets/images/umkm_batik_melayu_1796462498392.jpg',
+    videoUrl: '/videos/vid-2.mp4',
     pinnedProductId: 'prod-batik-gonggong',
     initialComments: [
       {
@@ -546,11 +583,12 @@ export const SHORT_VIDEOS: ShortVideoItem[] = [
       'Pakai air suhu 94°C dan diamkan 3 menit sebelum disaring. Biji sangrai segar tiap pagi dari Pelantar II siap dikirim ke luar kota.',
     captionEn:
       'Steep with 94°C water for 3 minutes before straining. Freshly roasted beans every morning from Pelantar II ready to ship nationwide.',
-    durationSec: 22,
+    durationSec: 5,
     likes: 6410,
     commentsCount: 308,
     shares: 742,
     posterImage: '/src/assets/images/umkm_kopi_tanjungpinang_1796462499249.jpg',
+    videoUrl: '/videos/vid-3.mp4',
     pinnedProductId: 'prod-kopi-o',
     initialComments: [
       {
@@ -576,11 +614,12 @@ export const SHORT_VIDEOS: ShortVideoItem[] = [
       'Persentase daging ikan tenggiri lebih dominan daripada tepung, menghasilkan rasa gurih alami tanpa MSG berlebih.',
     captionEn:
       'Higher fresh mackerel ratio than starch delivers clean savory flavor without excess additives.',
-    durationSec: 25,
+    durationSec: 5,
     likes: 5280,
     commentsCount: 195,
     shares: 430,
     posterImage: '/src/assets/images/umkm_kerupuk_ikan_1796462499784.jpg',
+    videoUrl: '/videos/vid-4.mp4',
     pinnedProductId: 'prod-kerupuk-atom',
     initialComments: [
       {
@@ -590,6 +629,102 @@ export const SHORT_VIDEOS: ShortVideoItem[] = [
         textEn: 'Always keep 5 packs at home for guests and gifts.',
         time: '15m lalu',
         timeEn: '15m ago',
+      },
+    ],
+  },
+  {
+    id: 'vid-vinana-manis',
+    creatorName: 'Ibu Lisma Martina',
+    creatorHandle: '@vinanachips.tpi',
+    storeName: 'VINANA Chips',
+    ownerName: 'Ibu Lisma Martina',
+    storeAvatar: VINANA_AVATAR,
+    verified: true,
+    isPilotUmkm: true,
+    location: 'Kampung Bugis, Tanjungpinang',
+    title: 'Varian Rasa Manis 250g VINANA Chips — Karamel Renyah Favorit Oleh-Oleh',
+    titleEn: 'VINANA Chips Sweet Flavor 250g — Crispy Caramel Souvenir Favorite',
+    caption:
+      'Irisan pisang tanduk tipis berbalut karamel manis pas tanpa bikin enek. Kemasan 250g & 500g siap kirim dari Kampung Bugis, Tanjungpinang.',
+    captionEn:
+      'Thinly sliced horn bananas coated in balanced caramel sweetness. Available in 250g & 500g packs shipped directly from Kampung Bugis, Tanjungpinang.',
+    durationSec: 5,
+    likes: 4180,
+    commentsCount: 164,
+    shares: 305,
+    posterImage: '/products/3.jpg',
+    videoUrl: '/videos/vid-vinana-manis.mp4',
+    pinnedProductId: 'prod-vinana-manis-250',
+    initialComments: [
+      {
+        id: 'cv-3',
+        user: 'rina_bintan',
+        text: 'Anak-anak di rumah paling suka yang Rasa Manis 250g, cepat sekali habis!',
+        textEn: 'The kids love the 250g Sweet Flavor pack—finishes so fast!',
+        time: '11m lalu',
+        timeEn: '11m ago',
+      },
+    ],
+  },
+  {
+    id: 'vid-tas-pandan',
+    creatorName: 'Ibu Melati',
+    creatorHandle: '@nusakraft.batam',
+    storeName: 'Nusa Kraft Studio Batam',
+    verified: true,
+    location: 'Batam',
+    title: 'Anyaman Pandan Laut Pesisir Batam — Kuat Muat Laptop 13 Inci',
+    titleEn: 'Batam Sea-Pandan Handwoven Tote — Fits 13-Inch Laptop',
+    caption:
+      'Karya perajin pesisir Batam dengan jahitan gagang kulit rapi dan furing katun penuh. Ringan dibawa kerja maupun berlibur ke pantai.',
+    captionEn:
+      'Handcrafted by Batam coastal artisans with stitched handles and full cotton lining. Lightweight for daily work or beach trips.',
+    durationSec: 5,
+    likes: 2890,
+    commentsCount: 98,
+    shares: 240,
+    posterImage: '/src/assets/images/live_host_kriya_batam_1796462499894.jpg',
+    videoUrl: '/videos/vid-tas-pandan.mp4',
+    pinnedProductId: 'prod-tas-pandan',
+    initialComments: [
+      {
+        id: 'c7',
+        user: 'putri_batam',
+        text: 'Anyamannya halus sekali, kemarin beli buat hadiah rekan kantor di Singapura.',
+        textEn: 'Such fine weaving! Bought one last week as a gift for colleagues in Singapore.',
+        time: '32m lalu',
+        timeEn: '32m ago',
+      },
+    ],
+  },
+  {
+    id: 'vid-hamper-bintan',
+    creatorName: 'Chef Dimas',
+    creatorHandle: '@dapurnusantara.bintan',
+    storeName: 'Dapur Nusantara Bintan',
+    verified: true,
+    location: 'Bintan',
+    title: 'Packing Vakum Hampers Teri Medan & Bilis Bintan Tahan 2 Bulan',
+    titleEn: 'Vacuum-Sealed Bintan Anchovies & Bilis Gift Hamper (2-Month Freshness)',
+    caption:
+      'Isi lengkap teri medan kriuk, ikan bilis goreng, sambal bilis botol, dan kerupuk udang dalam kotak bingkisan rapi aman kirim luar pulau.',
+    captionEn:
+      'Complete box of crispy anchovies, fried Bintan bilis, bottled bilis sambal, and prawn crackers packed safely for inter-island delivery.',
+    durationSec: 5,
+    likes: 3740,
+    commentsCount: 152,
+    shares: 412,
+    posterImage: '/src/assets/images/live_host_kuliner_bintan_1796462500576.jpg',
+    videoUrl: '/videos/vid-hamper-bintan.mp4',
+    pinnedProductId: 'prod-hamper-bintan',
+    initialComments: [
+      {
+        id: 'c8',
+        user: 'ahmad_tpi',
+        text: 'Kemasan vakumnya aman sampai Jakarta, terinya masih renyah kriuk.',
+        textEn: 'Vacuum seal arrived intact in Jakarta and the anchovies stayed super crisp.',
+        time: '24m lalu',
+        timeEn: '24m ago',
       },
     ],
   },

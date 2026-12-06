@@ -72,3 +72,34 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* Smooth touch scrolling for Android WebView / Capacitor */
+.android-scroll {
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+
+/* Floating reaction heart for Live UMKM stage */
+@keyframes sliveFloatHeart {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.75);
+  }
+  20% {
+    opacity: 1;
+    transform: translate3d(-6px, -24px, 0) scale(1.05);
+  }
+  70% {
+    opacity: 0.9;
+    transform: translate3d(8px, -88px, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-4px, -135px, 0) scale(0.85);
+  }
+}
+
+.animate-float-heart {
+  animation: sliveFloatHeart 1.5s ease-out forwards;
+  will-change: transform, opacity;
+}

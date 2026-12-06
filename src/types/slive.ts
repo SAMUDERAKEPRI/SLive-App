@@ -1,6 +1,10 @@
 export type Language = 'id' | 'en';
 
-export type MainTab = 'foryou' | 'live' | 'etalase' | 'ekosistem';
+export type CurrencyCode = 'IDR' | 'SGD' | 'MYR' | 'USD';
+
+export type MainTab = 'foryou' | 'live' | 'etalase' | 'settings';
+
+export type UserRole = 'buyer' | 'seller';
 
 export type ProductCategory =
   | 'Semua'
@@ -34,6 +38,9 @@ export interface UmkmProduct {
   storeLocationEn?: string;
   verified: boolean;
   isPilotUmkm?: boolean;
+  exportReady?: boolean;
+  shippingScope?: string;
+  shippingScopeEn?: string;
   halalId?: string;
   pirtNumber?: string;
   category: Exclude<ProductCategory, 'Semua'>;
@@ -45,7 +52,9 @@ export interface UmkmProduct {
   description: string;
   descriptionEn: string;
   smessagingUrl: string;
+  smessagingHandle?: string;
   variants?: ProductVariant[];
+  createdByUserId?: string;
 }
 
 export interface VideoComment {
@@ -76,8 +85,10 @@ export interface ShortVideoItem {
   commentsCount: number;
   shares: number;
   posterImage: string;
+  videoUrl: string;
   pinnedProductId: string;
   initialComments: VideoComment[];
+  createdByUserId?: string;
 }
 
 export interface LiveChatMessage {
@@ -104,4 +115,38 @@ export interface LiveStreamItem {
   pinnedProductId: string;
   basketProductIds: string[];
   initialChat: LiveChatMessage[];
+}
+
+export interface SliveUser {
+  id: string;
+  name: string;
+  username: string;
+  contact: string;
+  role: UserRole;
+  avatar: string;
+  city: string;
+  verified: boolean;
+  following: number;
+  followers: number;
+  totalLikes: number;
+  provider: 'whatsapp_email' | 'google';
+}
+
+export interface NotificationPrefs {
+  liveAlerts: boolean;
+  autoPlayVideos: boolean;
+}
+
+export interface NewProductVideoInput {
+  name: string;
+  category: Exclude<ProductCategory, 'Semua'>;
+  priceIdr: number;
+  stock: number;
+  halalId?: string;
+  pirtNumber?: string;
+  imageUrl: string;
+  videoTitle?: string;
+  caption?: string;
+  shippingScope?: string;
+  smessagingHandle?: string;
 }

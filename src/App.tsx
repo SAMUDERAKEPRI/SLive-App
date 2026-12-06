@@ -1,17 +1,33 @@
 import { useEffect, useRef, useState } from 'react';
+import { AuthModal } from './components/AuthModal';
 import { BottomNav } from './components/BottomNav';
-import { EcosystemPage } from './components/EcosystemPage';
 import { EtalaseGrid } from './components/EtalaseGrid';
 import { LiveGrid } from './components/LiveGrid';
 import { Navbar } from './components/Navbar';
 import { OfflineIndicator } from './components/PWAStatus';
 import { ProductDrawer } from './components/ProductDrawer';
+import { PublicLegalPage } from './components/PublicLegalPage';
+import { SettingsPage, type SettingsSubPage } from './components/SettingsPage';
 import { Sidebar } from './components/Sidebar';
 import { SmessagingPreviewToast } from './components/SmessagingPreviewToast';
 import { VideoFeed } from './components/VideoFeed';
-import type { Language, MainTab, ProductVariant, UmkmProduct } from './types/slive';
+import { UI_TEXT } from './i18n/translations';
+import { sliveDataService } from './services/sliveDataService';
+import type {
+  CurrencyCode,
+  Language,
+  MainTab,
+  NewProductVideoInput,
+  NotificationPrefs,
+  ProductVariant,
+  ShortVideoItem,
+  SliveUser,
+  UmkmProduct,
+  VideoComment,
+} from './types/slive';
 
 const LANG_STORAGE_KEY = 'slive_lang';
+const DEFAULT_MUTED_STORAGE_KEY = 'slive_default_muted';
 
 function getInitialLanguage(): Language {
   try {
@@ -23,12 +39,58 @@ function getInitialLanguage(): Language {
   return 'id';
 }
 
+function getInitialDefaultMuted(): boolean {
+  try {
+    const saved = window.localStorage.getItem(DEFAULT_MUTED_STORAGE_KEY);
+    if (saved === 'true') return true;
+  } catch {
+    // Ignore storage access errors
+  }
+  // Sound ON by default when app opens (browser autoplay policy fallback handled in VideoCard)
+  return false;
+}
+
+function detectLegalRoute(pathname: string): '/privacy' | '/delete-account' | null {
+  if (pathname === '/privacy') return '/privacy';
+  if (pathname === '/delete-account') return '/delete-account';
+  return null;
+}
+
 export default function App() {
   const [lang, setLang] = useState<Language>(getInitialLanguage);
+  const [currency, setCurrency] = useState<CurrencyCode>(() => sliveDataService.getCurrency());
+  const [legalRoute, setLegalRoute] = useState<'/privacy' | '/delete-account' | null>(() =>
+    typeof window !== 'undefined' ? detectLegalRoute(window.location.pathname) : null
+  );
   const [activeTab, setActiveTab] = useState<MainTab>('foryou');
+  const [settingsSubPage, setSettingsSubPage] = useState<SettingsSubPage>('main');
   const [etalaseSearch, setEtalaseSearch] = useState('');
   const [inspectedProduct, setInspectedProduct] = useState<UmkmProduct | null>(null);
   const [dataSaverMode, setDataSaverMode] = useState(false);
+  const [defaultMuted, setDefaultMuted] = useState<boolean>(getInitialDefaultMuted);
+  const [notifPrefs, setNotifPrefs] = useState<NotificationPrefs>(() =>
+    sliveDataService.getNotificationPrefs()
+  );
+
+  const [user, setUser] = useState<SliveUser | null>(() => sliveDataService.getCurrentUser());
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+
+  const [products, setProducts] = useState<UmkmProduct[]>(() =>
+    sliveDataService.getProductsSync()
+  );
+  const [videos, setVideos] = useState<ShortVideoItem[]>(() =>
+    sliveDataService.getVideosSync()
+  );
+  const [likedIds, setLikedIds] = useState<Record<string, boolean>>(() =>
+    sliveDataService.getLikedMap()
+  );
+  const [savedIds, setSavedIds] = useState<Record<string, boolean>>(() =>
+    sliveDataService.getSavedMap()
+  );
+  const [commentsByVideo, setCommentsByVideo] = useState<Record<string, VideoComment[]>>(() =>
+    sliveDataService.getCommentsMap(sliveDataService.getVideosSync())
+  );
+
   const [smessagingPreview, setSmessagingPreview] = useState<{
     visible: boolean;
     product: UmkmProduct | null;
@@ -36,6 +98,31 @@ export default function App() {
   }>({ visible: false, product: null, variant: null });
 
   const mainRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const [loadedProducts, loadedVideos] = await Promise.all([
+        sliveDataService.loadProducts(),
+        sliveDataService.loadVideos(),
+      ]);
+      if (!active) return;
+      setProducts(loadedProducts);
+      setVideos(loadedVideos);
+      setCommentsByVideo(sliveDataService.getCommentsMap(loadedVideos));
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setLegalRoute(detectLegalRoute(window.location.pathname));
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -46,8 +133,48 @@ export default function App() {
     }
   }, [lang]);
 
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(DEFAULT_MUTED_STORAGE_KEY, String(defaultMuted));
+    } catch {
+      // Ignore storage write errors
+    }
+  }, [defaultMuted]);
+
+  const handleChangeCurrency = (next: CurrencyCode) => {
+    setCurrency(next);
+    sliveDataService.setCurrency(next);
+  };
+
+  const handleChangeNotifPrefs = (next: NotificationPrefs) => {
+    setNotifPrefs(next);
+    sliveDataService.setNotificationPrefs(next);
+  };
+
+  const handleOpenLegalRoute = (route: '/privacy' | '/delete-account') => {
+    try {
+      window.history.pushState({}, '', route);
+    } catch {
+      // Ignore history push errors in restricted iframes
+    }
+    setLegalRoute(route);
+    window.scrollTo({ top: 0 });
+  };
+
+  const handleExitLegalRoute = () => {
+    try {
+      window.history.pushState({}, '', '/');
+    } catch {
+      // Ignore history push errors
+    }
+    setLegalRoute(null);
+  };
+
   const handleSelectTab = (tab: MainTab) => {
     setActiveTab(tab);
+    if (tab !== 'settings') {
+      setSettingsSubPage('main');
+    }
     mainRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -61,6 +188,64 @@ export default function App() {
     }
   };
 
+  const handleToggleLike = (videoId: string) => {
+    setLikedIds((prev) => {
+      const next = { ...prev, [videoId]: !prev[videoId] };
+      sliveDataService.setLikedMap(next);
+      return next;
+    });
+  };
+
+  const handleToggleSave = (videoId: string) => {
+    setSavedIds((prev) => {
+      const next = { ...prev, [videoId]: !prev[videoId] };
+      sliveDataService.setSavedMap(next);
+      return next;
+    });
+  };
+
+  const handleAddComment = (videoId: string, text: string) => {
+    const fy = UI_TEXT[lang].forYou;
+    const newComment: VideoComment = {
+      id: `user-${Date.now()}`,
+      user: user?.username ?? fy.guestUser,
+      text,
+      textEn: text,
+      time: fy.justNow,
+      timeEn: fy.justNow,
+    };
+    setCommentsByVideo((prev) => {
+      const nextList = [newComment, ...(prev[videoId] ?? [])];
+      void sliveDataService.saveVideoComment(videoId, newComment, nextList);
+      return {
+        ...prev,
+        [videoId]: nextList,
+      };
+    });
+  };
+
+  const handleAddProductVideo = async (input: NewProductVideoInput) => {
+    const created = await sliveDataService.addProductAndVideo(input, user);
+    setProducts((prev) => [created.product, ...prev]);
+    setVideos((prev) => [created.video, ...prev]);
+    setCommentsByVideo((prev) => ({
+      ...prev,
+      [created.video.id]: [],
+    }));
+  };
+
+  const handleLogout = () => {
+    void sliveDataService.logoutUser();
+    setUser(null);
+  };
+
+  const handleDeleteAccountData = async () => {
+    await sliveDataService.deleteUserAccountAndData();
+    setUser(null);
+    setLikedIds({});
+    setSavedIds({});
+  };
+
   const handleOpenSmessaging = (
     product?: UmkmProduct | null,
     variant?: ProductVariant | null
@@ -72,26 +257,39 @@ export default function App() {
     });
   };
 
-  const isImmersiveFeed = activeTab === 'foryou';
+  if (legalRoute) {
+    return (
+      <PublicLegalPage
+        route={legalRoute}
+        lang={lang}
+        onExitRoute={handleExitLegalRoute}
+        onDeleteAccountData={handleDeleteAccountData}
+      />
+    );
+  }
+
+  const isForYou = activeTab === 'foryou';
 
   return (
-    <div
-      className={`bg-[#0B0F17] text-[#F1F5F9] flex flex-col lg:flex-row overflow-x-hidden ${
-        isImmersiveFeed ? 'h-[100dvh] overflow-hidden' : 'min-h-[100dvh]'
-      }`}
-    >
+    <div className="bg-[#0B0F17] text-[#F1F5F9] flex flex-col h-[100dvh] overflow-hidden lg:flex-row lg:min-h-[100dvh] lg:h-auto lg:overflow-visible overflow-x-clip">
       {/* Desktop Fixed Left Sidebar (>= 1024px) */}
       <Sidebar
         lang={lang}
         activeTab={activeTab}
+        user={user}
         searchQuery={etalaseSearch}
         onSearchSubmit={handleSidebarSearch}
         onChangeLang={setLang}
         onSelectTab={handleSelectTab}
+        onOpenAuth={() => setAuthModalOpen(true)}
+        onOpenProfile={() => {
+          setActiveTab('settings');
+          setSettingsSubPage('profile');
+        }}
         onOpenSmessaging={() => handleOpenSmessaging(null)}
       />
 
-      {/* Mobile & Tablet Top Header (< 1024px) */}
+      {/* Mobile (<768px logo only) & Tablet (768px-1023px) Top Header */}
       <Navbar
         lang={lang}
         activeTab={activeTab}
@@ -104,16 +302,27 @@ export default function App() {
       <main
         ref={mainRef}
         className={
-          isImmersiveFeed
-            ? 'flex-1 min-w-0 min-h-0 overflow-hidden pb-[calc(4rem+env(safe-area-inset-bottom,0px))] md:pb-0'
-            : 'flex-1 min-w-0 overflow-y-auto overscroll-y-contain overflow-x-hidden pb-24 md:pb-10'
+          isForYou
+            ? 'flex-1 min-w-0 min-h-0 overflow-hidden lg:overflow-visible lg:pb-10'
+            : 'flex-1 min-w-0 min-h-0 overflow-y-auto overflow-x-hidden android-scroll overscroll-y-contain pb-24 lg:overflow-visible lg:pb-10'
         }
       >
         {activeTab === 'foryou' && (
           <VideoFeed
             lang={lang}
+            currency={currency}
+            videos={videos}
+            products={products}
+            likedIds={likedIds}
+            savedIds={savedIds}
+            commentsByVideo={commentsByVideo}
             dataSaverMode={dataSaverMode}
+            defaultMuted={defaultMuted}
+            autoPlayVideos={notifPrefs.autoPlayVideos}
             onToggleDataSaver={() => setDataSaverMode((prev) => !prev)}
+            onToggleLike={handleToggleLike}
+            onToggleSave={handleToggleSave}
+            onAddComment={handleAddComment}
             onOpenSmessaging={(product, variant) => handleOpenSmessaging(product, variant)}
           />
         )}
@@ -121,7 +330,10 @@ export default function App() {
         {activeTab === 'live' && (
           <LiveGrid
             lang={lang}
+            currency={currency}
+            products={products}
             dataSaverMode={dataSaverMode}
+            defaultMuted={defaultMuted}
             onToggleDataSaver={() => setDataSaverMode((prev) => !prev)}
             onOpenSmessaging={(product, variant) => handleOpenSmessaging(product, variant)}
           />
@@ -130,6 +342,8 @@ export default function App() {
         {activeTab === 'etalase' && (
           <EtalaseGrid
             lang={lang}
+            currency={currency}
+            products={products}
             searchQuery={etalaseSearch}
             onSearchChange={setEtalaseSearch}
             onInspectProduct={setInspectedProduct}
@@ -137,21 +351,55 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'ekosistem' && (
-          <EcosystemPage
+        {activeTab === 'settings' && (
+          <SettingsPage
             lang={lang}
+            currency={currency}
+            user={user}
+            products={products}
+            videos={videos}
+            likedIds={likedIds}
+            savedIds={savedIds}
+            dataSaverMode={dataSaverMode}
+            defaultMuted={defaultMuted}
+            notifPrefs={notifPrefs}
+            subPage={settingsSubPage}
+            onChangeSubPage={setSettingsSubPage}
+            onChangeLang={setLang}
+            onChangeCurrency={handleChangeCurrency}
+            onToggleDataSaver={() => setDataSaverMode((prev) => !prev)}
+            onToggleDefaultMuted={() => setDefaultMuted((prev) => !prev)}
+            onChangeNotifPrefs={handleChangeNotifPrefs}
+            onOpenAuth={() => setAuthModalOpen(true)}
+            onLogout={handleLogout}
             onNavigateTab={handleSelectTab}
             onOpenSmessaging={() => handleOpenSmessaging(null)}
+            onInspectProduct={setInspectedProduct}
+            onAddProductVideo={handleAddProductVideo}
+            onOpenLegalRoute={handleOpenLegalRoute}
           />
         )}
       </main>
 
-      {/* Mobile Fixed 4-Tab Bottom Navigation Bar (< 768px) */}
+      {/* Mobile Non-Fixed Bottom Navigation Bar (< 768px) */}
       <BottomNav lang={lang} activeTab={activeTab} onSelectTab={handleSelectTab} />
+
+      {/* Login / Register Modal */}
+      <AuthModal
+        lang={lang}
+        open={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onSuccess={(loggedUser) => {
+          setUser(loggedUser);
+          setActiveTab('settings');
+          setSettingsSubPage('profile');
+        }}
+      />
 
       {/* Product Detail Inspection Bottom Sheet / Drawer */}
       <ProductDrawer
         lang={lang}
+        currency={currency}
         product={inspectedProduct}
         onClose={() => setInspectedProduct(null)}
         onOpenSmessaging={(product, variant) => handleOpenSmessaging(product, variant)}
@@ -160,6 +408,7 @@ export default function App() {
       {/* SMessaging Automatic Message Preview Toast */}
       <SmessagingPreviewToast
         lang={lang}
+        currency={currency}
         product={smessagingPreview.product}
         variant={smessagingPreview.variant}
         visible={smessagingPreview.visible}

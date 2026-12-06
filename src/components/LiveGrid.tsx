@@ -16,32 +16,44 @@ import {
   LIVE_STREAMS,
   buildSmessagingMessage,
   buildSmessagingUrl,
-  formatRupiah,
-  getProductById,
+  formatCurrency,
 } from '../data/mockSliveData';
 import { CATEGORY_LABELS, UI_TEXT } from '../i18n/translations';
-import type { Language, LiveChatMessage, ProductVariant, UmkmProduct } from '../types/slive';
+import type {
+  CurrencyCode,
+  Language,
+  LiveChatMessage,
+  ProductVariant,
+  UmkmProduct,
+} from '../types/slive';
 import { ProductDrawer } from './ProductDrawer';
 import { SafeImage } from './SafeImage';
 
 interface LiveGridProps {
   lang: Language;
+  currency: CurrencyCode;
+  products: UmkmProduct[];
   dataSaverMode: boolean;
+  defaultMuted: boolean;
   onToggleDataSaver: () => void;
   onOpenSmessaging: (product: UmkmProduct, variant?: ProductVariant | null) => void;
 }
 
 export function LiveGrid({
   lang,
+  currency,
+  products,
   dataSaverMode,
+  defaultMuted,
   onToggleDataSaver,
   onOpenSmessaging,
 }: LiveGridProps) {
   const [selectedIdx, setSelectedIdx] = useState(0);
-  const [isMuted, setIsMuted] = useState(true);
+  const [isMuted, setIsMuted] = useState(defaultMuted);
   const [pinnedProductId, setPinnedProductId] = useState<string>(LIVE_STREAMS[0].pinnedProductId);
   const [viewerOffset, setViewerOffset] = useState(0);
   const [cheersCount, setCheersCount] = useState(284);
+  const [floatingHearts, setFloatingHearts] = useState<{ id: number; rightPx: number }[]>([]);
   const [chatInput, setChatInput] = useState('');
   const [drawerState, setDrawerState] = useState<{
     product: UmkmProduct | null;
@@ -60,6 +72,11 @@ export function LiveGrid({
   const t = UI_TEXT[lang];
   const lt = t.live;
   const activeStream = LIVE_STREAMS[selectedIdx];
+  const resolveProduct = (id: string) => products.find((p) => p.id === id) ?? products[0];
+
+  useEffect(() => {
+    setIsMuted(defaultMuted);
+  }, [defaultMuted]);
 
   useEffect(() => {
     setPinnedProductId(activeStream.pinnedProductId);
@@ -79,12 +96,22 @@ export function LiveGrid({
     return () => window.clearInterval(timer);
   }, [dataSaverMode]);
 
-  const pinnedProduct = getProductById(pinnedProductId);
-  const basketProducts = activeStream.basketProductIds.map((id) => getProductById(id));
+  const pinnedProduct = resolveProduct(pinnedProductId);
+  const basketProducts = activeStream.basketProductIds.map((id) => resolveProduct(id));
   const messages = chatByStream[activeStream.id] ?? [];
   const streamTitle = lang === 'en' ? activeStream.titleEn : activeStream.title;
   const streamCategory = CATEGORY_LABELS[lang][activeStream.category];
   const pinnedName = lang === 'en' ? pinnedProduct.nameEn : pinnedProduct.name;
+
+  const triggerFloatingHeart = () => {
+    setCheersCount((c) => c + 1);
+    const id = Date.now() + Math.floor(Math.random() * 1000);
+    const rightPx = 18 + Math.floor(Math.random() * 24);
+    setFloatingHearts((prev) => [...prev.slice(-10), { id, rightPx }]);
+    window.setTimeout(() => {
+      setFloatingHearts((prev) => prev.filter((h) => h.id !== id));
+    }, 1550);
+  };
 
   const openShowcaseDrawer = (product: UmkmProduct, basket: UmkmProduct[]) => {
     setDrawerState({ product, basket });
@@ -128,10 +155,41 @@ export function LiveGrid({
     <section
       ref={stageRef}
       aria-label={lt.sectionAria}
-      className="w-full max-w-6xl mx-auto px-3 sm:px-4 lg:px-6 py-4 lg:py-6 space-y-8 overflow-x-hidden"
+      className="w-full max-w-6xl mx-auto px-3 sm:px-4 lg:px-6 py-3 md:py-5 lg:py-6 space-y-4 md:space-y-8 overflow-x-hidden"
     >
-      {/* Top Title & Mode Hemat Kuota */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 min-w-0">
+      {/* Mobile (<768px): Compact Streamer Switcher directly below Logo Header */}
+      <div className="md:hidden w-full max-w-full overflow-x-auto no-scrollbar">
+        <div className="flex items-center gap-2 w-max">
+          {LIVE_STREAMS.map((stream, idx) => {
+            const isActive = idx === selectedIdx;
+            return (
+              <button
+                key={stream.id}
+                type="button"
+                onClick={() => handleSelectChannel(idx)}
+                className={`min-h-[40px] pl-1.5 pr-3 py-1 rounded-full border text-xs font-medium inline-flex items-center gap-2 shrink-0 transition-colors ${
+                  isActive
+                    ? 'bg-teal-400/15 border-teal-400 text-white font-semibold'
+                    : 'bg-[#131924] border-white/[0.08] text-slate-300'
+                }`}
+              >
+                <SafeImage
+                  src={stream.storeAvatar}
+                  alt={stream.hostName}
+                  fallbackLabel={stream.storeName}
+                  fallbackVariant="avatar"
+                  className="w-6 h-6 rounded-full object-cover object-top border border-white/20 shrink-0"
+                />
+                <span className="truncate max-w-[120px]">{stream.storeName}</span>
+                <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse shrink-0" />
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Tablet & Desktop (>=768px) Header + Mode Hemat Kuota */}
+      <div className="hidden md:flex items-center justify-between gap-3 min-w-0">
         <div className="min-w-0">
           <div className="flex items-center gap-2 text-xs font-semibold text-[#06B6D4]">
             <Radio className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -139,7 +197,7 @@ export function LiveGrid({
               {LIVE_STREAMS.length} {lt.activeChannelsLabel}
             </span>
           </div>
-          <h1 className="mt-0.5 text-lg sm:text-2xl font-bold text-white tracking-tight truncate">
+          <h1 className="mt-0.5 text-xl lg:text-2xl font-bold text-white tracking-tight truncate">
             {lt.title}
           </h1>
         </div>
@@ -149,7 +207,7 @@ export function LiveGrid({
           onClick={onToggleDataSaver}
           aria-pressed={dataSaverMode}
           title={t.dataSaver.tooltip}
-          className={`min-h-[40px] px-3.5 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-2 shrink-0 self-start sm:self-auto transition-colors ${
+          className={`min-h-[40px] px-3.5 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-2 shrink-0 transition-colors ${
             dataSaverMode
               ? 'bg-[#06B6D4]/20 border-[#06B6D4]/60 text-[#67E8F9]'
               : 'bg-[#131924] border-white/[0.08] text-slate-200 hover:border-white/25'
@@ -272,7 +330,7 @@ export function LiveGrid({
                   {pinnedName}
                 </span>
                 <span className="text-xs font-bold text-teal-300 tabular-nums shrink-0 whitespace-nowrap">
-                  {formatRupiah(pinnedProduct.price)}
+                  {formatCurrency(pinnedProduct.price, currency)}
                 </span>
               </button>
             </div>
@@ -280,7 +338,7 @@ export function LiveGrid({
             {/* Mobile Cheer Heart */}
             <button
               type="button"
-              onClick={() => setCheersCount((c) => c + 1)}
+              onClick={triggerFloatingHeart}
               aria-label={lt.cheerAria}
               className="min-h-[44px] min-w-[44px] flex flex-col items-center justify-center text-white shrink-0"
             >
@@ -289,6 +347,19 @@ export function LiveGrid({
               </span>
               <span className="mt-0.5 text-[10px] font-medium tabular-nums">{cheersCount}</span>
             </button>
+          </div>
+
+          {/* Floating Hearts Burst Overlay */}
+          <div className="pointer-events-none absolute inset-0 overflow-hidden z-20" aria-hidden="true">
+            {floatingHearts.map((heart) => (
+              <span
+                key={heart.id}
+                style={{ right: `${heart.rightPx}px` }}
+                className="absolute bottom-20 animate-float-heart text-rose-400 drop-shadow-lg"
+              >
+                <Heart className="w-6 h-6 fill-rose-400" />
+              </span>
+            ))}
           </div>
 
           {/* Desktop Bottom Stream Caption */}
@@ -312,7 +383,7 @@ export function LiveGrid({
               </span>
               <button
                 type="button"
-                onClick={() => setCheersCount((c) => c + 1)}
+                onClick={triggerFloatingHeart}
                 className="inline-flex items-center gap-1.5 text-xs text-slate-300 hover:text-rose-400 shrink-0"
               >
                 <Heart className="w-3.5 h-3.5 text-rose-400 fill-rose-400" />
@@ -334,7 +405,7 @@ export function LiveGrid({
               <div className="min-w-0 flex-1">
                 <h3 className="text-sm font-semibold text-white truncate">{pinnedName}</h3>
                 <p className="mt-0.5 text-base font-bold text-teal-300 tabular-nums">
-                  {formatRupiah(pinnedProduct.price)}
+                  {formatCurrency(pinnedProduct.price, currency)}
                 </p>
                 <p className="text-[11px] text-slate-400 tabular-nums">
                   {t.badges.stockLabel} {pinnedProduct.stock}
@@ -399,7 +470,7 @@ export function LiveGrid({
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-medium text-white truncate">{itemName}</p>
                       <p className="text-xs font-bold text-teal-300 tabular-nums mt-0.5">
-                        {formatRupiah(item.price)}
+                        {formatCurrency(item.price, currency)}
                       </p>
                     </div>
                   </button>
@@ -477,8 +548,8 @@ export function LiveGrid({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 lg:gap-5">
           {LIVE_STREAMS.map((stream, idx) => {
             const isActive = idx === selectedIdx;
-            const streamPinned = getProductById(stream.pinnedProductId);
-            const streamBasket = stream.basketProductIds.map((id) => getProductById(id));
+            const streamPinned = resolveProduct(stream.pinnedProductId);
+            const streamBasket = stream.basketProductIds.map((id) => resolveProduct(id));
             const titleText = lang === 'en' ? stream.titleEn : stream.title;
             const catText = CATEGORY_LABELS[lang][stream.category];
 
@@ -523,7 +594,7 @@ export function LiveGrid({
                   <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2 min-w-0">
                     <span className="text-[11px] font-medium text-teal-300 truncate">{catText}</span>
                     <span className="text-[11px] font-bold text-white tabular-nums shrink-0">
-                      {formatRupiah(streamPinned.price)}
+                      {formatCurrency(streamPinned.price, currency)}
                     </span>
                   </div>
                 </button>
@@ -582,6 +653,7 @@ export function LiveGrid({
       {/* Live Stream Showcase Drawer */}
       <ProductDrawer
         lang={lang}
+        currency={currency}
         product={drawerState.product}
         basketProducts={drawerState.basket}
         onSelectProduct={(prod) => setDrawerState((prev) => ({ ...prev, product: prod }))}
