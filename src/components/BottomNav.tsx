@@ -21,7 +21,7 @@ export function BottomNav({ lang, activeTab, onSelectTab }: BottomNavProps) {
   return (
     <nav
       aria-label={t.nav.bottomAria}
-      className="md:hidden shrink-0 z-40 pb-safe bg-[#0B0F17]/95 backdrop-blur-md border-t border-white/[0.08]"
+      className="md:hidden fixed bottom-0 left-0 right-0 z-40 pb-[env(safe-area-inset-bottom)] bg-[#0B0F17]/95 backdrop-blur-md border-t border-white/[0.08]"
     >
       <div className="h-16 grid grid-cols-4 items-center px-1">
         {items.map((item) => {

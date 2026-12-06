@@ -6,11 +6,9 @@ import { LiveGrid } from './components/LiveGrid';
 import { Navbar } from './components/Navbar';
 import { OfflineIndicator } from './components/PWAStatus';
 import { ProductDrawer } from './components/ProductDrawer';
-import { SafeImage } from './components/SafeImage';
 import { Sidebar } from './components/Sidebar';
 import { SmessagingPreviewToast } from './components/SmessagingPreviewToast';
 import { VideoFeed } from './components/VideoFeed';
-import { SAMUDERA_NEWS_URL, SMESSAGING_URL } from './data/mockSliveData';
 import type { Language, MainTab, ProductVariant, UmkmProduct } from './types/slive';
 
 const LANG_STORAGE_KEY = 'slive_lang';
@@ -79,9 +77,7 @@ export default function App() {
   return (
     <div
       className={`bg-[#0B0F17] text-[#F1F5F9] flex flex-col lg:flex-row overflow-x-hidden ${
-        isImmersiveFeed
-          ? 'h-[100dvh] overflow-hidden'
-          : 'max-lg:h-[100dvh] max-lg:overflow-hidden lg:min-h-[100dvh]'
+        isImmersiveFeed ? 'h-[100dvh] overflow-hidden' : 'min-h-[100dvh]'
       }`}
     >
       {/* Desktop Fixed Left Sidebar (>= 1024px) */}
@@ -109,8 +105,8 @@ export default function App() {
         ref={mainRef}
         className={
           isImmersiveFeed
-            ? 'flex-1 min-w-0 min-h-0 overflow-hidden'
-            : 'flex-1 min-w-0 flex flex-col max-lg:min-h-0 max-lg:overflow-y-auto overscroll-y-contain overflow-x-hidden'
+            ? 'flex-1 min-w-0 min-h-0 overflow-hidden pb-[calc(4rem+env(safe-area-inset-bottom,0px))] md:pb-0'
+            : 'flex-1 min-w-0 overflow-y-auto overscroll-y-contain overflow-x-hidden pb-24 md:pb-10'
         }
       >
         {activeTab === 'foryou' && (
@@ -147,73 +143,6 @@ export default function App() {
             onNavigateTab={handleSelectTab}
             onOpenSmessaging={() => handleOpenSmessaging(null)}
           />
-        )}
-
-        {/* Symmetrical Ecosystem Logo & Domain Footer */}
-        {!isImmersiveFeed && (
-          <footer className="mt-auto border-t border-white/[0.08] bg-[#0B0F17] py-6">
-            <div className="max-w-6xl mx-auto px-4 lg:px-6 flex flex-col items-center gap-4">
-              <div className="w-full flex flex-col md:flex-row items-center justify-center gap-3 md:gap-8 text-xs text-slate-300">
-                <a
-                  href={SAMUDERA_NEWS_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-[228px] md:w-auto min-h-[44px] flex items-center gap-2.5 hover:text-teal-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 rounded-lg"
-                >
-                  <SafeImage
-                    src="/brand/iconsk.webp"
-                    alt="Logo Samudera Kepri"
-                    fallbackLabel="SK"
-                    fallbackVariant="avatar"
-                    className="w-8 h-8 rounded-lg object-cover shrink-0 border border-white/15 bg-[#091928]"
-                  />
-                  <span className="font-medium tracking-tight whitespace-nowrap">
-                    samuderakepri.co.id
-                  </span>
-                </a>
-
-                <a
-                  href={SMESSAGING_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => handleOpenSmessaging(null)}
-                  className="w-[228px] md:w-auto min-h-[44px] flex items-center gap-2.5 hover:text-teal-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 rounded-lg"
-                >
-                  <SafeImage
-                    src="/brand/02.png"
-                    alt="Logo SMessaging"
-                    fallbackLabel="SM"
-                    fallbackVariant="avatar"
-                    className="w-8 h-8 rounded-lg object-cover shrink-0 border border-white/15 bg-white"
-                  />
-                  <span className="font-medium tracking-tight whitespace-nowrap">
-                    app.smessaging.web.id
-                  </span>
-                </a>
-
-                <button
-                  type="button"
-                  onClick={() => handleSelectTab('foryou')}
-                  className="w-[228px] md:w-auto min-h-[44px] flex items-center gap-2.5 hover:text-teal-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 rounded-lg text-left"
-                >
-                  <SafeImage
-                    src="/brand/favicon-1.png"
-                    alt="Logo SLive"
-                    fallbackLabel="SL"
-                    fallbackVariant="avatar"
-                    className="w-8 h-8 rounded-lg object-cover shrink-0 border border-white/15 bg-[#091928]"
-                  />
-                  <span className="font-medium tracking-tight whitespace-nowrap">
-                    live.smessaging.web.id
-                  </span>
-                </button>
-              </div>
-
-              <p className="text-[11px] text-slate-400 text-center">
-                © 2026 PT Media Samudera Kepri
-              </p>
-            </div>
-          </footer>
         )}
       </main>
 

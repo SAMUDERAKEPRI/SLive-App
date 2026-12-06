@@ -259,6 +259,69 @@ export function EcosystemPage({
           })}
         </div>
       </div>
+
+      {/* Compact Horizontal Ecosystem Footer (Scrolls normally inside Tentang Ekosistem only) */}
+      <footer className="pt-6 border-t border-white/[0.08]">
+        <div className="grid grid-cols-3 gap-2 sm:gap-4 items-center max-w-2xl mx-auto">
+          <a
+            href={SAMUDERA_NEWS_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="min-h-[44px] flex flex-col sm:flex-row items-center justify-center gap-1.5 sm:gap-2 text-slate-300 hover:text-teal-300 transition-colors min-w-0 px-1 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+          >
+            <SafeImage
+              src="/brand/iconsk.webp"
+              alt="Logo Samudera Kepri"
+              fallbackLabel="SK"
+              fallbackVariant="avatar"
+              className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg object-cover shrink-0 border border-white/15 bg-[#091928]"
+            />
+            <span className="text-[10px] sm:text-xs font-medium tracking-tight truncate max-w-full">
+              samuderakepri.co.id
+            </span>
+          </a>
+
+          <a
+            href={SMESSAGING_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={onOpenSmessaging}
+            className="min-h-[44px] flex flex-col sm:flex-row items-center justify-center gap-1.5 sm:gap-2 text-slate-300 hover:text-teal-300 transition-colors min-w-0 px-1 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+          >
+            <SafeImage
+              src="/brand/02.png"
+              alt="Logo SMessaging"
+              fallbackLabel="SM"
+              fallbackVariant="avatar"
+              className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg object-cover shrink-0 border border-white/15 bg-white"
+            />
+            <span className="text-[10px] sm:text-xs font-medium tracking-tight truncate max-w-full">
+              app.smessaging.web.id
+            </span>
+          </a>
+
+          <button
+            type="button"
+            onClick={() => onNavigateTab('foryou')}
+            className="min-h-[44px] flex flex-col sm:flex-row items-center justify-center gap-1.5 sm:gap-2 text-slate-300 hover:text-teal-300 transition-colors min-w-0 px-1 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+          >
+            <SafeImage
+              src="/brand/favicon-1.png"
+              alt="Logo SLive"
+              fallbackLabel="SL"
+              fallbackVariant="avatar"
+              className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg object-cover shrink-0 border border-white/15 bg-[#091928]"
+            />
+            <span className="text-[10px] sm:text-xs font-medium tracking-tight truncate max-w-full">
+              live.smessaging.web.id
+            </span>
+          </button>
+        </div>
+
+        <p className="mt-3 text-[11px] text-slate-400 text-center">
+          © 2026 PT Media Samudera Kepri
+        </p>
+      </footer>
     </section>
   );
 }
