@@ -7,6 +7,7 @@ import {
 } from '../data/mockSliveData';
 import { UI_TEXT } from '../i18n/translations';
 import type { Language, ProductVariant, UmkmProduct } from '../types/slive';
+import { SafeImage } from './SafeImage';
 
 interface SmessagingPreviewToastProps {
   lang: Language;
@@ -53,32 +54,32 @@ export function SmessagingPreviewToast({
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-20 md:bottom-6 right-3 left-3 sm:left-auto sm:w-[420px] z-50 rounded-2xl bg-[#131924]/95 backdrop-blur-md border border-[#06B6D4]/40 p-4 shadow-2xl"
+      className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:bottom-6 right-3 left-3 sm:left-auto sm:w-[420px] z-50 rounded-2xl bg-[#131924]/95 backdrop-blur-md border border-[#06B6D4]/40 p-4 shadow-2xl"
     >
       <div className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-2 text-xs font-semibold text-[#06B6D4]">
+        <div className="flex items-center gap-2 text-xs font-semibold text-[#06B6D4] min-w-0">
           <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>{t.title}</span>
+          <span className="truncate">{t.title}</span>
         </div>
         <button
           type="button"
           onClick={onClose}
           aria-label={t.closeLabel}
-          className="text-slate-400 hover:text-white p-1 -mt-1 -mr-1 rounded-lg"
+          className="text-slate-400 hover:text-white p-1 -mt-1 -mr-1 rounded-lg shrink-0"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
       {product && (
-        <div className="mt-2 flex items-center gap-2 text-xs text-slate-300">
-          {product.storeAvatar && (
-            <img
-              src={product.storeAvatar}
-              alt={product.ownerName ?? product.storeName}
-              className="w-5 h-5 rounded-full object-cover object-top border border-white/20 shrink-0"
-            />
-          )}
+        <div className="mt-2 flex items-center gap-2 text-xs text-slate-300 min-w-0">
+          <SafeImage
+            src={product.storeAvatar}
+            alt={product.ownerName ?? product.storeName}
+            fallbackLabel={product.storeName}
+            fallbackVariant="avatar"
+            className="w-5 h-5 rounded-full object-cover object-top border border-white/20 shrink-0"
+          />
           <BadgeCheck className="w-3.5 h-3.5 text-teal-400 shrink-0" aria-hidden="true" />
           <span className="font-medium text-white truncate">
             {product.storeName}

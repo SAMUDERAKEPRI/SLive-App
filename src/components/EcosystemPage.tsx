@@ -10,18 +10,19 @@ import {
 import { SAMUDERA_NEWS_URL, SMESSAGING_URL } from '../data/mockSliveData';
 import { UI_TEXT } from '../i18n/translations';
 import type { Language, MainTab } from '../types/slive';
+import { SafeImage } from './SafeImage';
 
-interface EcosystemViewProps {
+interface EcosystemPageProps {
   lang: Language;
   onNavigateTab: (tab: MainTab) => void;
   onOpenSmessaging: () => void;
 }
 
-export function EcosystemView({
+export function EcosystemPage({
   lang,
   onNavigateTab,
   onOpenSmessaging,
-}: EcosystemViewProps) {
+}: EcosystemPageProps) {
   const eco = UI_TEXT[lang].ecosystem;
 
   const pillarMeta = [
@@ -59,16 +60,16 @@ export function EcosystemView({
       aria-label={eco.sectionAria}
       className="w-full max-w-6xl mx-auto px-4 lg:px-6 py-6 lg:py-10 space-y-10 overflow-x-hidden"
     >
-      {/* Hero Summary for Investors */}
-      <div className="rounded-3xl bg-[#131924] border border-white/[0.08] p-6 sm:p-8 lg:p-10">
-        <div className="max-w-3xl">
+      {/* Hero Summary */}
+      <div className="rounded-3xl bg-[#131924] border border-white/[0.08] p-6 sm:p-8 lg:p-10 min-w-0">
+        <div className="max-w-3xl min-w-0">
           <p className="text-xs sm:text-sm font-semibold text-[#06B6D4]">{eco.kicker}</p>
           <h1 className="mt-2 text-2xl sm:text-4xl font-bold text-white tracking-tight leading-tight text-balance">
             {eco.heroTitle}
           </h1>
           <p className="mt-4 text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
             {eco.heroDescPrefix}{' '}
-            <span className="text-white font-medium">
+            <span className="text-white font-medium break-words">
               samuderakepri.co.id → app.smessaging.web.id → live.smessaging.web.id
             </span>{' '}
             {eco.heroDescSuffix}
@@ -97,13 +98,13 @@ export function EcosystemView({
               className="min-h-[44px] px-4 py-2.5 rounded-xl border border-white/15 hover:border-teal-400/50 text-slate-200 hover:text-teal-300 text-sm font-medium inline-flex items-center gap-2 transition-colors whitespace-nowrap"
             >
               <span>{eco.openSmessaging}</span>
-              <ExternalLink className="w-4 h-4" aria-hidden="true" />
+              <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
             </a>
           </div>
         </div>
       </div>
 
-      {/* 3-Stage Ecosystem Flow Diagram */}
+      {/* 3-Layer Ecosystem Architecture */}
       <div>
         <div className="mb-5">
           <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
@@ -117,40 +118,46 @@ export function EcosystemView({
             const meta = pillarMeta[index];
             return (
               <div key={pillar.step} className="contents">
-                <article className="rounded-2xl bg-[#131924] border border-white/[0.08] p-5 sm:p-6 flex flex-col justify-between">
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-teal-300">{pillar.step}</span>
-                      <img
+                <article className="rounded-2xl bg-[#131924] border border-white/[0.08] p-5 sm:p-6 flex flex-col justify-between min-w-0">
+                  <div className="min-w-0">
+                    <div className="flex items-center justify-between gap-2 min-w-0">
+                      <span className="text-xs font-semibold text-teal-300 truncate">
+                        {pillar.step}
+                      </span>
+                      <SafeImage
                         src={meta.logoSrc}
                         alt={meta.logoAlt}
+                        fallbackLabel={pillar.domain}
+                        fallbackVariant="avatar"
                         className={`w-9 h-9 rounded-lg object-cover border border-white/15 shrink-0 ${meta.logoBg}`}
                       />
                     </div>
 
-                    <h3 className="mt-3 text-lg font-bold text-white">{pillar.domain}</h3>
-                    <p className="text-xs font-medium text-slate-400 mt-0.5">{pillar.role}</p>
+                    <h3 className="mt-3 text-lg font-bold text-white truncate">{pillar.domain}</h3>
+                    <p className="text-xs font-medium text-slate-400 mt-0.5 truncate">
+                      {pillar.role}
+                    </p>
 
                     <p className="mt-3 text-sm text-slate-300 leading-relaxed">{pillar.summary}</p>
                   </div>
 
-                  <div className="mt-5 pt-4 border-t border-white/[0.06] flex items-center justify-between gap-2">
-                    <span className="text-xs text-slate-400">{pillar.output}</span>
+                  <div className="mt-5 pt-4 border-t border-white/[0.06] flex items-center justify-between gap-2 min-w-0">
+                    <span className="text-xs text-slate-400 truncate">{pillar.output}</span>
                     {meta.href ? (
                       <a
                         href={meta.href}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-xs font-semibold text-teal-300 hover:text-teal-200 inline-flex items-center gap-1 shrink-0"
+                        className="min-h-[40px] px-2 text-xs font-semibold text-teal-300 hover:text-teal-200 inline-flex items-center gap-1 shrink-0"
                       >
                         <span>{eco.visitLink}</span>
-                        <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                        <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                       </a>
                     ) : (
                       <button
                         type="button"
                         onClick={() => onNavigateTab('etalase')}
-                        className="text-xs font-semibold text-teal-300 hover:text-teal-200 shrink-0"
+                        className="min-h-[40px] px-2 text-xs font-semibold text-teal-300 hover:text-teal-200 shrink-0"
                       >
                         {eco.viewShowcase}
                       </button>
@@ -177,7 +184,7 @@ export function EcosystemView({
           return (
             <div
               key={item.title}
-              className="rounded-2xl bg-[#131924] border border-white/[0.08] p-5 sm:p-6"
+              className="rounded-2xl bg-[#131924] border border-white/[0.08] p-5 sm:p-6 min-w-0"
             >
               <div className="w-10 h-10 rounded-xl bg-teal-400/10 border border-teal-400/20 flex items-center justify-center text-teal-300">
                 <Icon className="w-5 h-5" aria-hidden="true" />
@@ -189,31 +196,35 @@ export function EcosystemView({
         })}
       </div>
 
-      {/* Project Readiness Summary Table / Checklist */}
-      <div className="rounded-2xl bg-[#131924] border border-white/[0.08] p-6 sm:p-7">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-white/[0.08]">
-          <div>
+      {/* Project Readiness Checklist */}
+      <div className="rounded-2xl bg-[#131924] border border-white/[0.08] p-6 sm:p-7 min-w-0">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-white/[0.08] min-w-0">
+          <div className="min-w-0">
             <h2 className="text-lg font-bold text-white">{eco.checklistTitle}</h2>
-            <p className="text-xs sm:text-sm text-slate-400 mt-0.5">{eco.checklistSubtitle}</p>
+            <p className="text-xs sm:text-sm text-slate-400 mt-0.5 break-words">
+              {eco.checklistSubtitle}
+            </p>
           </div>
-          <span className="text-xs font-medium text-[#06B6D4]">PT Media Samudera Kepri</span>
+          <span className="text-xs font-medium text-[#06B6D4] shrink-0">
+            PT Media Samudera Kepri
+          </span>
         </div>
 
         <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-sm">
           {eco.checklistItems.map((point) => (
-            <div key={point} className="flex items-start gap-2.5 text-slate-200">
+            <div key={point} className="flex items-start gap-2.5 text-slate-200 min-w-0">
               <CheckCircle2
                 className="w-4 h-4 text-teal-400 shrink-0 mt-0.5"
                 aria-hidden="true"
               />
-              <span>{point}</span>
+              <span className="break-words">{point}</span>
             </div>
           ))}
         </div>
       </div>
 
       {/* Official Brand Assets Showcase */}
-      <div className="rounded-2xl bg-[#131924] border border-white/[0.08] p-6 sm:p-7">
+      <div className="rounded-2xl bg-[#131924] border border-white/[0.08] p-6 sm:p-7 min-w-0">
         <div className="pb-4 border-b border-white/[0.08]">
           <h2 className="text-lg font-bold text-white">{eco.brandTitle}</h2>
           <p className="text-xs sm:text-sm text-slate-400 mt-0.5">{eco.brandSubtitle}</p>
@@ -225,19 +236,24 @@ export function EcosystemView({
             return (
               <div
                 key={meta.src}
-                className="rounded-xl border border-white/[0.08] bg-[#0B0F17] p-3 flex flex-col items-center text-center"
+                className="rounded-xl border border-white/[0.08] bg-[#0B0F17] p-3 flex flex-col items-center text-center min-w-0"
               >
                 <div
                   className={`w-full aspect-square max-w-[112px] rounded-xl overflow-hidden border border-white/10 flex items-center justify-center ${meta.surface}`}
                 >
-                  <img
+                  <SafeImage
                     src={meta.src}
                     alt={asset.title}
+                    fallbackLabel={asset.title}
                     className="w-full h-full object-contain p-2"
                   />
                 </div>
-                <p className="mt-3 text-xs font-semibold text-white">{asset.title}</p>
-                <p className="mt-0.5 text-[11px] text-slate-400">{asset.subtitle}</p>
+                <p className="mt-3 text-xs font-semibold text-white truncate w-full">
+                  {asset.title}
+                </p>
+                <p className="mt-0.5 text-[11px] text-slate-400 truncate w-full">
+                  {asset.subtitle}
+                </p>
               </div>
             );
           })}

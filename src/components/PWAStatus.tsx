@@ -148,7 +148,7 @@ export function OfflineIndicator({ lang }: { lang: Language }) {
   return (
     <div
       role="status"
-      className="fixed bottom-20 md:bottom-5 left-4 z-50 flex items-center gap-2 rounded-xl bg-amber-500/95 text-slate-950 px-3.5 py-2 text-xs font-semibold shadow-lg"
+      className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:bottom-5 left-4 z-50 flex items-center gap-2 rounded-xl bg-amber-500/95 text-slate-950 px-3.5 py-2 text-xs font-semibold shadow-lg"
     >
       <WifiOff className="w-4 h-4 shrink-0" aria-hidden="true" />
       <span>{UI_TEXT[lang].pwa.offlineStatus}</span>

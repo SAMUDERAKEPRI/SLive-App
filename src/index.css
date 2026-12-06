@@ -7,15 +7,32 @@
 }
 
 @layer base {
-  html {
+  html,
+  body {
     font-family: var(--font-sans);
     background-color: #0B0F17;
     color: #F1F5F9;
+    overscroll-behavior-y: contain;
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
   }
 
-  h1, h2, h3, h4, .font-display {
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
     font-family: var(--font-display);
   }
+}
+
+/* Safe-area helpers for Android WebView / Capacitor & iOS notch devices */
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 /* Smooth slow motion for simulated vertical video playback */
@@ -47,7 +64,7 @@
   }
 }
 
-/* Clean hidden scrollbar for mobile snap feeds */
+/* Clean hidden scrollbar for mobile snap feeds and horizontal chip strips */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
