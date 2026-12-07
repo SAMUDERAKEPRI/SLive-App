@@ -796,11 +796,8 @@ export const sliveDataService = {
           } catch (createErr) {
             const createCode = (createErr as { code?: string } | null)?.code ?? '';
             if (createCode === 'auth/email-already-in-use') {
-              // Account exists in Firebase Auth with a different password
-              if (!localCredMatches) {
-                throw new Error('Kata sandi admin tidak sesuai.');
-              }
-              // Local hash matched (e.g. password was set locally while offline) -> keep local verification
+              // Account already exists in Firebase Auth with a different password
+              throw new Error('Kata sandi admin tidak sesuai.');
             }
           }
         }
@@ -1092,6 +1089,82 @@ export const sliveDataService = {
     writeJson(STORAGE_KEYS.user, localUser);
     await syncUserDocToFirestore(localUser);
     return localUser;
+  },
+
+  async requestPasswordReset(contactInput: string): Promise<{
+    ok: boolean;
+    channel: 'firebase_email' | 'local_guidance';
+    email?: string;
+    message: string;
+  }> {
+    const cleaned = contactInput.trim();
+    if (!cleaned) {
+      throw new Error('Masukkan email atau nomor WhatsApp terdaftar terlebih dahulu.');
+    }
+
+    let targetEmail: string | null = null;
+    if (isAdminEmail(cleaned)) {
+      targetEmail = ADMIN_EMAIL;
+    } else if (isLismaContact(cleaned)) {
+      targetEmail = LISMA_EMAIL;
+    } else if (cleaned.includes('@')) {
+      targetEmail = cleaned.toLowerCase();
+    } else {
+      const [cloudMatch, localMatch] = await Promise.all([
+        findCloudUserByContact(cleaned),
+        Promise.resolve(findLocalRegisteredUser(cleaned)),
+      ]);
+      const matched = cloudMatch ?? localMatch;
+      if (matched?.contact && matched.contact.includes('@')) {
+        targetEmail = matched.contact.trim().toLowerCase();
+      }
+    }
+
+    if (!targetEmail) {
+      return {
+        ok: true,
+        channel: 'local_guidance',
+        message:
+          'Akun berbasis nomor WhatsApp tidak memakai kata sandi email Firebase. Anda dapat langsung masuk kembali menggunakan nomor WhatsApp terdaftar Anda, atau hubungi Operator SLive (admin@smessaging.web.id) untuk bantuan.',
+      };
+    }
+
+    const fb = await getFirebaseRuntime();
+    if (!fb) {
+      return {
+        ok: false,
+        channel: 'local_guidance',
+        email: targetEmail,
+        message:
+          'Layanan pengiriman email reset belum aktif di mode pratinjau lokal. Hubungi operator resmi (admin@smessaging.web.id) atau gunakan perangkat yang terhubung Firebase.',
+      };
+    }
+
+    try {
+      await withTimeout(fb.authMod.sendPasswordResetEmail(fb.auth, targetEmail), 4500);
+      return {
+        ok: true,
+        channel: 'firebase_email',
+        email: targetEmail,
+        message: `Tautan reset kata sandi telah dikirim ke ${targetEmail}. Periksa Kotak Masuk atau folder Spam, atur kata sandi baru, lalu kembali masuk ke SLive.`,
+      };
+    } catch (err) {
+      const code = (err as { code?: string } | null)?.code ?? '';
+      if (code === 'auth/invalid-email') {
+        throw new Error('Format alamat email tidak valid.');
+      }
+      if (code === 'auth/too-many-requests') {
+        throw new Error('Terlalu banyak permintaan reset kata sandi. Coba lagi beberapa menit lagi.');
+      }
+      if (code === 'auth/user-not-found') {
+        throw new Error(
+          `Email ${targetEmail} belum diaktivasi di Firebase Auth. Silakan daftar/aktivasi terlebih dahulu atau hubungi admin@smessaging.web.id.`
+        );
+      }
+      throw new Error(
+        'Gagal mengirim email reset kata sandi. Periksa koneksi internet Anda lalu coba kembali.'
+      );
+    }
   },
 
   async loginWithGoogle(role: UserRole = 'seller'): Promise<SliveUser> {

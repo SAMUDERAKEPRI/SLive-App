@@ -1,5 +1,20 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, Chrome, Lock, Mail, MapPin, ShieldCheck, Store, User, X } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  Chrome,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Lock,
+  Mail,
+  MapPin,
+  ShieldCheck,
+  Store,
+  User,
+  X,
+} from 'lucide-react';
 import { isAdminEmail } from '../config/operatorConfig';
 import { UI_TEXT } from '../i18n/translations';
 import { sliveDataService } from '../services/sliveDataService';
@@ -24,9 +39,19 @@ const KEPRI_CITIES = [
 ];
 
 export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot'>('login');
   const [contact, setContact] = useState('');
-  const [password, setPassword] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [registerPassword, setRegisterPassword] = useState('');
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
+  const [showRegisterPassword, setShowRegisterPassword] = useState(false);
+
+  const [resetContact, setResetContact] = useState('');
+  const [resetFeedback, setResetFeedback] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
+
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
   const [smessagingHandle, setSmessagingHandle] = useState('');
@@ -40,7 +65,12 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
   const typingAdminEmail = isAdminEmail(contact);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setErrorMsg(null);
+      setResetFeedback(null);
+      setSubmitting(false);
+      return;
+    }
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -57,7 +87,7 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
     try {
       const user = await sliveDataService.loginWithCredentials({
         contact: contact.trim() || 'umkm.kepri@slive.id',
-        password,
+        password: loginPassword,
       });
       onSuccess(user);
       onClose();
@@ -77,13 +107,14 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
     setErrorMsg(null);
     setSubmitting(true);
     try {
-      const resolvedName = name.trim() || (role === 'seller' ? 'UMKM Mitra Kepri' : 'Anggota SLive Kepri');
+      const resolvedName =
+        name.trim() || (role === 'seller' ? 'UMKM Mitra Kepri' : 'Anggota SLive Kepri');
       const resolvedContact = contact.trim() || 'umkm.baru@slive.id';
       const user = await sliveDataService.registerUser({
         name: resolvedName,
         username: username.trim() || smessagingHandle.trim() || resolvedName,
         contact: resolvedContact,
-        password: password || 'slive123',
+        password: registerPassword || 'slive123',
         city,
         role,
         smessagingHandle: smessagingHandle.trim() || undefined,
@@ -93,6 +124,25 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : 'Gagal mendaftarkan akun baru.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleForgotSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    setResetFeedback(null);
+    setSubmitting(true);
+    try {
+      const res = await sliveDataService.requestPasswordReset(resetContact);
+      setResetFeedback({ ok: res.ok, message: res.message });
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'Gagal memproses permintaan reset kata sandi.'
       );
     } finally {
       setSubmitting(false);
@@ -115,18 +165,24 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
     }
   };
 
+  const switchToForgot = () => {
+    setErrorMsg(null);
+    setResetFeedback(null);
+    setResetContact(contact.trim());
+    setMode('forgot');
+  };
+
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
-      onClick={onClose}
+      className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-modal-title"
     >
-      <div
-        className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-[#131924] border border-white/10 shadow-2xl max-h-[90dvh] flex flex-col overflow-hidden pb-safe"
-        onClick={(e) => e.stopPropagation()}
-      >
+      <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-[#131924] border border-white/10 shadow-2xl max-h-[92dvh] flex flex-col overflow-hidden pb-safe">
         {/* Header */}
         <div className="shrink-0 px-5 pt-4 pb-3 border-b border-white/[0.08]">
           <div className="sm:hidden w-10 h-1.5 bg-slate-700 rounded-full mx-auto mb-3" />
@@ -141,9 +197,11 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
               />
               <div className="min-w-0">
                 <h2 id="auth-modal-title" className="text-base font-bold text-white truncate">
-                  {at.loginCta}
+                  {mode === 'forgot' ? at.resetTitle : at.loginCta}
                 </h2>
-                <p className="text-[11px] text-slate-400 line-clamp-1">{at.loginSubtitle}</p>
+                <p className="text-[11px] text-slate-400 line-clamp-1">
+                  {mode === 'forgot' ? at.resetSubtitle : at.loginSubtitle}
+                </p>
               </div>
             </div>
             <button
@@ -156,41 +214,58 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
             </button>
           </div>
 
-          {/* Tabs: Masuk | Daftar */}
-          <div className="mt-3 grid grid-cols-2 gap-1.5 rounded-xl bg-[#0B0F17] p-1 border border-white/[0.08]">
-            <button
-              type="button"
-              onClick={() => {
-                setMode('login');
-                setErrorMsg(null);
-              }}
-              className={`min-h-[38px] rounded-lg text-xs font-semibold transition-colors ${
-                mode === 'login'
-                  ? 'bg-teal-400 text-[#051314]'
-                  : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              {at.tabLogin}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('register');
-                setErrorMsg(null);
-              }}
-              className={`min-h-[38px] rounded-lg text-xs font-semibold transition-colors ${
-                mode === 'register'
-                  ? 'bg-teal-400 text-[#051314]'
-                  : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              {at.tabRegister}
-            </button>
-          </div>
+          {/* Tabs: Masuk | Daftar (hidden during forgot password view) */}
+          {mode === 'forgot' ? (
+            <div className="mt-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('login');
+                  setErrorMsg(null);
+                  setResetFeedback(null);
+                }}
+                className="min-h-[36px] px-3 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 transition-colors"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>{at.resetBackToLogin}</span>
+              </button>
+            </div>
+          ) : (
+            <div className="mt-3 grid grid-cols-2 gap-1.5 rounded-xl bg-[#0B0F17] p-1 border border-white/[0.08]">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('login');
+                  setErrorMsg(null);
+                }}
+                className={`min-h-[38px] rounded-lg text-xs font-semibold transition-colors ${
+                  mode === 'login'
+                    ? 'bg-teal-400 text-[#051314]'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                {at.tabLogin}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('register');
+                  setErrorMsg(null);
+                }}
+                className={`min-h-[38px] rounded-lg text-xs font-semibold transition-colors ${
+                  mode === 'register'
+                    ? 'bg-teal-400 text-[#051314]'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                {at.tabRegister}
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Scrollable Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain p-5 space-y-4">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain android-scroll scroll-pb-8 p-5 space-y-4">
           {errorMsg && (
             <div
               role="alert"
@@ -201,16 +276,25 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
             </div>
           )}
 
-          {mode === 'login' ? (
+          {mode === 'login' && (
             <form onSubmit={handleLoginSubmit} className="space-y-3.5">
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                <label
+                  htmlFor="auth-login-contact"
+                  className="block text-xs font-medium text-slate-300 mb-1.5"
+                >
                   {at.contactLabel}
                 </label>
                 <div className="relative">
-                  <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none z-20" />
                   <input
+                    id="auth-login-contact"
+                    name="username"
                     type="text"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                     required
                     value={contact}
                     onChange={(e) => {
@@ -218,29 +302,59 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
                       if (errorMsg) setErrorMsg(null);
                     }}
                     placeholder={at.contactPlaceholder}
-                    className="w-full min-h-[44px] rounded-xl bg-[#0B0F17] border border-white/10 pl-9 pr-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-teal-400"
+                    className="relative z-10 w-full min-h-[44px] rounded-xl bg-[#0B0F17] border border-white/10 pl-9 pr-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-teal-400"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                  {at.passwordLabel}
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label
+                    htmlFor="auth-login-password"
+                    className="block text-xs font-medium text-slate-300"
+                  >
+                    {at.passwordLabel}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={switchToForgot}
+                    className="text-[11px] font-semibold text-teal-400 hover:text-teal-300 transition-colors"
+                  >
+                    {at.forgotPassword}
+                  </button>
+                </div>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none z-20" />
                   <input
-                    type="password"
+                    id="auth-login-password"
+                    name="password"
+                    type={showLoginPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                     required={typingAdminEmail}
                     minLength={typingAdminEmail ? 6 : undefined}
-                    value={password}
+                    value={loginPassword}
                     onChange={(e) => {
-                      setPassword(e.target.value);
+                      setLoginPassword(e.target.value);
                       if (errorMsg) setErrorMsg(null);
                     }}
                     placeholder={at.passwordPlaceholder}
-                    className="w-full min-h-[44px] rounded-xl bg-[#0B0F17] border border-white/10 pl-9 pr-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-teal-400"
+                    className="relative z-10 w-full min-h-[44px] rounded-xl bg-[#0B0F17] border border-white/10 pl-9 pr-11 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-teal-400"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowLoginPassword((prev) => !prev)}
+                    aria-label={showLoginPassword ? at.hidePassword : at.showPassword}
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 z-20 min-h-[34px] min-w-[34px] rounded-lg text-slate-400 hover:text-white flex items-center justify-center transition-colors"
+                  >
+                    {showLoginPassword ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
                 </div>
                 {typingAdminEmail && (
                   <p className="mt-1.5 text-[11px] text-[#10B981]">
@@ -257,7 +371,9 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
                 {at.submitLogin}
               </button>
             </form>
-          ) : (
+          )}
+
+          {mode === 'register' && (
             <form onSubmit={handleRegisterSubmit} className="space-y-3">
               {/* Role Selector: Pembeli vs Penjual UMKM */}
               <div>
@@ -293,42 +409,58 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
+                <label
+                  htmlFor="auth-register-name"
+                  className="block text-xs font-medium text-slate-300 mb-1"
+                >
                   {at.nameLabel}
                 </label>
                 <input
+                  id="auth-register-name"
                   type="text"
+                  autoComplete="name"
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder={at.namePlaceholder}
-                  className="w-full min-h-[42px] rounded-xl bg-[#0B0F17] border border-white/10 px-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-teal-400"
+                  className="relative z-10 w-full min-h-[42px] rounded-xl bg-[#0B0F17] border border-white/10 px-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-teal-400"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                  <label
+                    htmlFor="auth-register-username"
+                    className="block text-xs font-medium text-slate-300 mb-1"
+                  >
                     {at.usernameLabel}
                   </label>
                   <input
+                    id="auth-register-username"
                     type="text"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     placeholder="@umkm_kepri"
-                    className="w-full min-h-[42px] rounded-xl bg-[#0B0F17] border border-white/10 px-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-teal-400"
+                    className="relative z-10 w-full min-h-[42px] rounded-xl bg-[#0B0F17] border border-white/10 px-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-teal-400"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                  <label
+                    htmlFor="auth-register-city"
+                    className="block text-xs font-medium text-slate-300 mb-1"
+                  >
                     {at.cityLabel}
                   </label>
                   <div className="relative">
-                    <MapPin className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <MapPin className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none z-20" />
                     <select
+                      id="auth-register-city"
                       value={city}
                       onChange={(e) => setCity(e.target.value)}
-                      className="w-full min-h-[42px] rounded-xl bg-[#0B0F17] border border-white/10 pl-8 pr-2 text-xs text-white focus:outline-none focus:border-teal-400"
+                      className="relative z-10 w-full min-h-[42px] rounded-xl bg-[#0B0F17] border border-white/10 pl-8 pr-2 text-xs text-white focus:outline-none focus:border-teal-400"
                     >
                       {KEPRI_CITIES.map((c) => (
                         <option key={c} value={c}>
@@ -341,43 +473,85 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
+                <label
+                  htmlFor="auth-register-handle"
+                  className="block text-xs font-medium text-slate-300 mb-1"
+                >
                   {at.smessagingHandleLabel}
                 </label>
                 <input
+                  id="auth-register-handle"
                   type="text"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   value={smessagingHandle}
                   onChange={(e) => setSmessagingHandle(e.target.value)}
                   placeholder={at.smessagingHandlePlaceholder}
-                  className="w-full min-h-[42px] rounded-xl bg-[#0B0F17] border border-white/10 px-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-teal-400"
+                  className="relative z-10 w-full min-h-[42px] rounded-xl bg-[#0B0F17] border border-white/10 px-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-teal-400"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
+                <label
+                  htmlFor="auth-register-contact"
+                  className="block text-xs font-medium text-slate-300 mb-1"
+                >
                   {at.contactLabel}
                 </label>
                 <input
+                  id="auth-register-contact"
                   type="text"
+                  autoComplete="email"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   required
                   value={contact}
                   onChange={(e) => setContact(e.target.value)}
                   placeholder={at.contactPlaceholder}
-                  className="w-full min-h-[42px] rounded-xl bg-[#0B0F17] border border-white/10 px-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-teal-400"
+                  className="relative z-10 w-full min-h-[42px] rounded-xl bg-[#0B0F17] border border-white/10 px-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-teal-400"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
+                <label
+                  htmlFor="auth-register-password"
+                  className="block text-xs font-medium text-slate-300 mb-1"
+                >
                   {at.passwordLabel}
                 </label>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={at.passwordPlaceholder}
-                  className="w-full min-h-[42px] rounded-xl bg-[#0B0F17] border border-white/10 px-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-teal-400"
-                />
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none z-20" />
+                  <input
+                    id="auth-register-password"
+                    name="new-password"
+                    type={showRegisterPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    value={registerPassword}
+                    onChange={(e) => {
+                      setRegisterPassword(e.target.value);
+                      if (errorMsg) setErrorMsg(null);
+                    }}
+                    placeholder={at.passwordPlaceholder}
+                    className="relative z-10 w-full min-h-[42px] rounded-xl bg-[#0B0F17] border border-white/10 pl-9 pr-11 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-teal-400"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowRegisterPassword((prev) => !prev)}
+                    aria-label={showRegisterPassword ? at.hidePassword : at.showPassword}
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 z-20 min-h-[34px] min-w-[34px] rounded-lg text-slate-400 hover:text-white flex items-center justify-center transition-colors"
+                  >
+                    {showRegisterPassword ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
               </div>
 
               <button
@@ -390,23 +564,92 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
             </form>
           )}
 
-          {/* Divider */}
-          <div className="flex items-center gap-3">
-            <span className="h-px flex-1 bg-white/[0.08]" />
-            <span className="text-[11px] text-slate-400">{at.orDivider}</span>
-            <span className="h-px flex-1 bg-white/[0.08]" />
-          </div>
+          {mode === 'forgot' && (
+            <form onSubmit={handleForgotSubmit} className="space-y-4">
+              <div className="rounded-xl bg-[#0B0F17] border border-white/[0.08] p-3.5 flex items-start gap-2.5 text-xs text-slate-300 leading-relaxed">
+                <KeyRound className="w-4 h-4 text-[#10B981] shrink-0 mt-0.5" />
+                <span>
+                  {lang === 'en'
+                    ? 'Enter your registered email address to receive an official password reset link.'
+                    : 'Masukkan alamat email terdaftar (atau nomor WhatsApp) untuk menerima tautan reset kata sandi resmi SLive.'}
+                </span>
+              </div>
 
-          {/* Google Login Button */}
-          <button
-            type="button"
-            disabled={submitting}
-            onClick={() => void handleGoogleSignIn()}
-            className="w-full min-h-[44px] px-4 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] border border-white/15 text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
-          >
-            <Chrome className="w-4 h-4 text-[#06B6D4] shrink-0" aria-hidden="true" />
-            <span>{at.googleBtn}</span>
-          </button>
+              <div>
+                <label
+                  htmlFor="auth-forgot-contact"
+                  className="block text-xs font-medium text-slate-300 mb-1.5"
+                >
+                  {at.resetContactLabel}
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none z-20" />
+                  <input
+                    id="auth-forgot-contact"
+                    name="email"
+                    type="text"
+                    autoComplete="email"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    required
+                    value={resetContact}
+                    onChange={(e) => {
+                      setResetContact(e.target.value);
+                      if (errorMsg) setErrorMsg(null);
+                      if (resetFeedback) setResetFeedback(null);
+                    }}
+                    placeholder={at.contactPlaceholder}
+                    className="relative z-10 w-full min-h-[44px] rounded-xl bg-[#0B0F17] border border-white/10 pl-9 pr-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-teal-400"
+                  />
+                </div>
+              </div>
+
+              {resetFeedback && (
+                <div
+                  role="status"
+                  className={`rounded-xl border px-3.5 py-3 text-xs leading-relaxed flex items-start gap-2 ${
+                    resetFeedback.ok
+                      ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200'
+                      : 'bg-cyan-500/15 border-cyan-400/35 text-cyan-200'
+                  }`}
+                >
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{resetFeedback.message}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full min-h-[44px] rounded-xl bg-[#10B981] hover:bg-emerald-400 disabled:opacity-60 text-[#051314] font-bold text-sm transition-colors"
+              >
+                {submitting ? at.resetSubmitting : at.resetSubmit}
+              </button>
+            </form>
+          )}
+
+          {mode !== 'forgot' && (
+            <>
+              {/* Divider */}
+              <div className="flex items-center gap-3">
+                <span className="h-px flex-1 bg-white/[0.08]" />
+                <span className="text-[11px] text-slate-400">{at.orDivider}</span>
+                <span className="h-px flex-1 bg-white/[0.08]" />
+              </div>
+
+              {/* Google Login Button */}
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => void handleGoogleSignIn()}
+                className="w-full min-h-[44px] px-4 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] border border-white/15 text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+              >
+                <Chrome className="w-4 h-4 text-[#06B6D4] shrink-0" aria-hidden="true" />
+                <span>{at.googleBtn}</span>
+              </button>
+            </>
+          )}
 
           <p className="text-[11px] text-slate-400 flex items-center justify-center gap-1.5 text-center">
             <ShieldCheck className="w-3.5 h-3.5 text-teal-400 shrink-0" />

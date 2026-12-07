@@ -176,6 +176,14 @@ export function AdminOperatorView({
   );
   const [adminPasswordInput, setAdminPasswordInput] = useState('');
   const [adminConfirmPassword, setAdminConfirmPassword] = useState('');
+  const [showAdminPass, setShowAdminPass] = useState(false);
+  const [showAdminConfirmPass, setShowAdminConfirmPass] = useState(false);
+  const [forgotAdminMode, setForgotAdminMode] = useState(false);
+  const [resetAdminSending, setResetAdminSending] = useState(false);
+  const [resetAdminFeedback, setResetAdminFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
   const [authSubmitting, setAuthSubmitting] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
@@ -231,6 +239,9 @@ export function AdminOperatorView({
   const [currPassInput, setCurrPassInput] = useState('');
   const [newPassInput, setNewPassInput] = useState('');
   const [confirmNewPassInput, setConfirmNewPassInput] = useState('');
+  const [showCurrPass, setShowCurrPass] = useState(false);
+  const [showNewPass, setShowNewPass] = useState(false);
+  const [showConfirmNewPass, setShowConfirmNewPass] = useState(false);
   const [passChanging, setPassChanging] = useState(false);
   const [passFeedback, setPassFeedback] = useState<{
     type: 'success' | 'error';
@@ -291,7 +302,40 @@ export function AdminOperatorView({
     setAdminPasswordInput('');
     setAdminConfirmPassword('');
     setAuthError(null);
+    setForgotAdminMode(false);
+    setResetAdminFeedback(null);
     onAdminLogout();
+  };
+
+  const handleAdminResetPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setResetAdminFeedback(null);
+    const targetEmail = adminEmailInput.trim() || ADMIN_EMAIL;
+    if (!isAdminEmail(targetEmail)) {
+      setResetAdminFeedback({
+        type: 'error',
+        message: `Reset kata sandi admin hanya berlaku untuk ${ADMIN_EMAIL}.`,
+      });
+      return;
+    }
+    setResetAdminSending(true);
+    try {
+      const res = await sliveDataService.requestPasswordReset(ADMIN_EMAIL);
+      setResetAdminFeedback({
+        type: res.ok ? 'success' : 'error',
+        message: res.message,
+      });
+    } catch (err) {
+      setResetAdminFeedback({
+        type: 'error',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Gagal mengirim tautan reset kata sandi admin.',
+      });
+    } finally {
+      setResetAdminSending(false);
+    }
   };
 
   const handleUpdateAccount = (
@@ -798,111 +842,230 @@ export function AdminOperatorView({
             {OPERATOR_CONFIG.organizationName}
           </p>
           <h1 className="mt-1 text-xl sm:text-2xl font-bold text-white tracking-tight">
-            {lang === 'en' ? 'SLive Admin Login' : 'Login Khusus Admin SLive'}
+            {forgotAdminMode
+              ? 'Reset Kata Sandi Admin'
+              : lang === 'en'
+              ? 'SLive Admin Login'
+              : 'Login Khusus Admin SLive'}
           </h1>
           <p className="mt-2 text-xs sm:text-sm text-slate-400 leading-relaxed">
-            {needsFirstRunSetup
+            {forgotAdminMode
+              ? `Kirim tautan pemulihan kata sandi resmi ke email administrator (${ADMIN_EMAIL}).`
+              : needsFirstRunSetup
               ? 'Aktivasi pertama akun administrator resmi (admin@smessaging.web.id). Tetapkan kata sandi admin untuk membuka panel persetujuan & moderasi.'
               : 'Masuk menggunakan akun resmi administrator SLive (admin@smessaging.web.id) untuk mengelola persetujuan UMKM, marketplace, dan kepatuhan konten PSE.'}
           </p>
 
-          <form onSubmit={(e) => void handleAdminLoginSubmit(e)} className="mt-6 space-y-4">
-            <div>
-              <label
-                htmlFor="admin-email-input"
-                className="block text-xs font-semibold text-slate-300 mb-1.5"
-              >
-                Email Admin Resmi
-              </label>
-              <div className="relative">
-                <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  id="admin-email-input"
-                  type="email"
-                  autoComplete="email"
-                  value={adminEmailInput}
-                  onChange={(e) => {
-                    setAdminEmailInput(e.target.value);
-                    if (authError) setAuthError(null);
-                  }}
-                  placeholder={ADMIN_EMAIL}
-                  className="w-full min-h-[46px] pl-10 pr-4 rounded-xl bg-[#0B0F17] border border-white/15 focus:border-[#10B981] focus:outline-none text-sm text-white"
-                  required
-                />
-              </div>
-            </div>
-
-            <div>
-              <label
-                htmlFor="admin-password-input"
-                className="block text-xs font-semibold text-slate-300 mb-1.5"
-              >
-                {needsFirstRunSetup ? 'Buat Kata Sandi Admin (min. 6 karakter)' : 'Kata Sandi Admin'}
-              </label>
-              <div className="relative">
-                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  id="admin-password-input"
-                  type="password"
-                  minLength={6}
-                  autoComplete={needsFirstRunSetup ? 'new-password' : 'current-password'}
-                  value={adminPasswordInput}
-                  onChange={(e) => {
-                    setAdminPasswordInput(e.target.value);
-                    if (authError) setAuthError(null);
-                  }}
-                  placeholder="Minimal 6 karakter"
-                  className="w-full min-h-[46px] pl-10 pr-4 rounded-xl bg-[#0B0F17] border border-white/15 focus:border-[#10B981] focus:outline-none text-sm text-white"
-                  required
-                />
-              </div>
-            </div>
-
-            {needsFirstRunSetup && (
+          {forgotAdminMode ? (
+            <form onSubmit={(e) => void handleAdminResetPasswordSubmit(e)} className="mt-6 space-y-4">
               <div>
                 <label
-                  htmlFor="admin-password-confirm"
+                  htmlFor="admin-reset-email"
                   className="block text-xs font-semibold text-slate-300 mb-1.5"
                 >
-                  Konfirmasi Kata Sandi Admin
+                  Email Admin Resmi
                 </label>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none z-20" />
                   <input
-                    id="admin-password-confirm"
-                    type="password"
-                    minLength={6}
-                    autoComplete="new-password"
-                    value={adminConfirmPassword}
+                    id="admin-reset-email"
+                    type="email"
+                    autoComplete="email"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    value={adminEmailInput || ADMIN_EMAIL}
                     onChange={(e) => {
-                      setAdminConfirmPassword(e.target.value);
-                      if (authError) setAuthError(null);
+                      setAdminEmailInput(e.target.value);
+                      if (resetAdminFeedback) setResetAdminFeedback(null);
                     }}
-                    placeholder="Ulangi kata sandi admin"
-                    className="w-full min-h-[46px] pl-10 pr-4 rounded-xl bg-[#0B0F17] border border-white/15 focus:border-[#10B981] focus:outline-none text-sm text-white"
+                    placeholder={ADMIN_EMAIL}
+                    className="relative z-10 w-full min-h-[46px] pl-10 pr-4 rounded-xl bg-[#0B0F17] border border-white/15 focus:border-[#10B981] focus:outline-none text-sm text-white"
                     required
                   />
                 </div>
               </div>
-            )}
 
-            {authError && <p className="text-xs text-rose-400 font-medium">{authError}</p>}
+              {resetAdminFeedback && (
+                <div
+                  role="status"
+                  className={`rounded-xl border px-3.5 py-3 text-xs leading-relaxed ${
+                    resetAdminFeedback.type === 'success'
+                      ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200'
+                      : 'bg-rose-500/15 border-rose-400/35 text-rose-200'
+                  }`}
+                >
+                  {resetAdminFeedback.message}
+                </div>
+              )}
 
-            <button
-              type="submit"
-              disabled={authSubmitting}
-              className="w-full min-h-[46px] rounded-xl bg-[#10B981] hover:bg-emerald-400 disabled:opacity-60 text-[#051314] font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors"
-            >
-              <ShieldCheck className="w-4 h-4" />
-              <span>
-                {authSubmitting
-                  ? 'Memverifikasi...'
-                  : needsFirstRunSetup
-                  ? 'Aktifkan & Masuk Panel Admin'
-                  : 'Masuk Panel Admin'}
-              </span>
-            </button>
-          </form>
+              <button
+                type="submit"
+                disabled={resetAdminSending}
+                className="w-full min-h-[46px] rounded-xl bg-[#10B981] hover:bg-emerald-400 disabled:opacity-60 text-[#051314] font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                <KeyRound className="w-4 h-4" />
+                <span>
+                  {resetAdminSending ? 'Mengirim Tautan Reset...' : 'Kirim Email Reset Kata Sandi'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setForgotAdminMode(false);
+                  setResetAdminFeedback(null);
+                }}
+                className="w-full min-h-[42px] rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-xs font-semibold text-slate-200 transition-colors"
+              >
+                Kembali ke Login Admin
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={(e) => void handleAdminLoginSubmit(e)} className="mt-6 space-y-4">
+              <div>
+                <label
+                  htmlFor="admin-email-input"
+                  className="block text-xs font-semibold text-slate-300 mb-1.5"
+                >
+                  Email Admin Resmi
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none z-20" />
+                  <input
+                    id="admin-email-input"
+                    type="email"
+                    autoComplete="email"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    value={adminEmailInput}
+                    onChange={(e) => {
+                      setAdminEmailInput(e.target.value);
+                      if (authError) setAuthError(null);
+                    }}
+                    placeholder={ADMIN_EMAIL}
+                    className="relative z-10 w-full min-h-[46px] pl-10 pr-4 rounded-xl bg-[#0B0F17] border border-white/15 focus:border-[#10B981] focus:outline-none text-sm text-white"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label
+                    htmlFor="admin-password-input"
+                    className="block text-xs font-semibold text-slate-300"
+                  >
+                    {needsFirstRunSetup ? 'Buat Kata Sandi Admin (min. 6 karakter)' : 'Kata Sandi Admin'}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForgotAdminMode(true);
+                      setAuthError(null);
+                      setResetAdminFeedback(null);
+                    }}
+                    className="text-[11px] font-semibold text-[#10B981] hover:text-emerald-300 transition-colors"
+                  >
+                    Lupa kata sandi?
+                  </button>
+                </div>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none z-20" />
+                  <input
+                    id="admin-password-input"
+                    name="password"
+                    type={showAdminPass ? 'text' : 'password'}
+                    minLength={6}
+                    autoComplete={needsFirstRunSetup ? 'new-password' : 'current-password'}
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    value={adminPasswordInput}
+                    onChange={(e) => {
+                      setAdminPasswordInput(e.target.value);
+                      if (authError) setAuthError(null);
+                    }}
+                    placeholder="Minimal 6 karakter"
+                    className="relative z-10 w-full min-h-[46px] pl-10 pr-11 rounded-xl bg-[#0B0F17] border border-white/15 focus:border-[#10B981] focus:outline-none text-sm text-white"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowAdminPass((prev) => !prev)}
+                    aria-label={showAdminPass ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 z-20 min-h-[34px] min-w-[34px] rounded-lg text-slate-400 hover:text-white flex items-center justify-center transition-colors"
+                  >
+                    {showAdminPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              {needsFirstRunSetup && (
+                <div>
+                  <label
+                    htmlFor="admin-password-confirm"
+                    className="block text-xs font-semibold text-slate-300 mb-1.5"
+                  >
+                    Konfirmasi Kata Sandi Admin
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none z-20" />
+                    <input
+                      id="admin-password-confirm"
+                      name="confirm-password"
+                      type={showAdminConfirmPass ? 'text' : 'password'}
+                      minLength={6}
+                      autoComplete="new-password"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      value={adminConfirmPassword}
+                      onChange={(e) => {
+                        setAdminConfirmPassword(e.target.value);
+                        if (authError) setAuthError(null);
+                      }}
+                      placeholder="Ulangi kata sandi admin"
+                      className="relative z-10 w-full min-h-[46px] pl-10 pr-11 rounded-xl bg-[#0B0F17] border border-white/15 focus:border-[#10B981] focus:outline-none text-sm text-white"
+                      required
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowAdminConfirmPass((prev) => !prev)}
+                      aria-label={
+                        showAdminConfirmPass ? 'Sembunyikan konfirmasi' : 'Tampilkan konfirmasi'
+                      }
+                      className="absolute right-2 top-1/2 -translate-y-1/2 z-20 min-h-[34px] min-w-[34px] rounded-lg text-slate-400 hover:text-white flex items-center justify-center transition-colors"
+                    >
+                      {showAdminConfirmPass ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {authError && <p className="text-xs text-rose-400 font-medium">{authError}</p>}
+
+              <button
+                type="submit"
+                disabled={authSubmitting}
+                className="w-full min-h-[46px] rounded-xl bg-[#10B981] hover:bg-emerald-400 disabled:opacity-60 text-[#051314] font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                <ShieldCheck className="w-4 h-4" />
+                <span>
+                  {authSubmitting
+                    ? 'Memverifikasi...'
+                    : needsFirstRunSetup
+                    ? 'Aktifkan & Masuk Panel Admin'
+                    : 'Masuk Panel Admin'}
+                </span>
+              </button>
+            </form>
+          )}
 
           {currentUser && !isAdminEmail(currentUser.contact) && (
             <p className="mt-4 text-[11px] text-amber-300 text-center">
@@ -2073,19 +2236,32 @@ export function AdminOperatorView({
                     >
                       Kata Sandi Saat Ini
                     </label>
-                    <input
-                      id="admin-curr-pass"
-                      type="password"
-                      autoComplete="current-password"
-                      value={currPassInput}
-                      onChange={(e) => {
-                        setCurrPassInput(e.target.value);
-                        if (passFeedback) setPassFeedback(null);
-                      }}
-                      placeholder="Masukkan kata sandi saat ini"
-                      className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0B0F17] border border-white/15 focus:border-[#10B981] focus:outline-none text-sm text-white"
-                      required
-                    />
+                    <div className="relative">
+                      <input
+                        id="admin-curr-pass"
+                        type={showCurrPass ? 'text' : 'password'}
+                        autoComplete="current-password"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        value={currPassInput}
+                        onChange={(e) => {
+                          setCurrPassInput(e.target.value);
+                          if (passFeedback) setPassFeedback(null);
+                        }}
+                        placeholder="Masukkan kata sandi saat ini"
+                        className="relative z-10 w-full min-h-[44px] pl-3.5 pr-11 rounded-xl bg-[#0B0F17] border border-white/15 focus:border-[#10B981] focus:outline-none text-sm text-white"
+                        required
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowCurrPass((prev) => !prev)}
+                        aria-label={showCurrPass ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 z-20 min-h-[34px] min-w-[34px] rounded-lg text-slate-400 hover:text-white flex items-center justify-center transition-colors"
+                      >
+                        {showCurrPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
                   </div>
 
                   <div>
@@ -2095,20 +2271,33 @@ export function AdminOperatorView({
                     >
                       Kata Sandi Baru (min. 6 karakter)
                     </label>
-                    <input
-                      id="admin-new-pass"
-                      type="password"
-                      minLength={6}
-                      autoComplete="new-password"
-                      value={newPassInput}
-                      onChange={(e) => {
-                        setNewPassInput(e.target.value);
-                        if (passFeedback) setPassFeedback(null);
-                      }}
-                      placeholder="Minimal 6 karakter"
-                      className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0B0F17] border border-white/15 focus:border-[#10B981] focus:outline-none text-sm text-white"
-                      required
-                    />
+                    <div className="relative">
+                      <input
+                        id="admin-new-pass"
+                        type={showNewPass ? 'text' : 'password'}
+                        minLength={6}
+                        autoComplete="new-password"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        value={newPassInput}
+                        onChange={(e) => {
+                          setNewPassInput(e.target.value);
+                          if (passFeedback) setPassFeedback(null);
+                        }}
+                        placeholder="Minimal 6 karakter"
+                        className="relative z-10 w-full min-h-[44px] pl-3.5 pr-11 rounded-xl bg-[#0B0F17] border border-white/15 focus:border-[#10B981] focus:outline-none text-sm text-white"
+                        required
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowNewPass((prev) => !prev)}
+                        aria-label={showNewPass ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 z-20 min-h-[34px] min-w-[34px] rounded-lg text-slate-400 hover:text-white flex items-center justify-center transition-colors"
+                      >
+                        {showNewPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
                   </div>
 
                   <div>
@@ -2118,20 +2307,39 @@ export function AdminOperatorView({
                     >
                       Konfirmasi Kata Sandi Baru
                     </label>
-                    <input
-                      id="admin-confirm-new-pass"
-                      type="password"
-                      minLength={6}
-                      autoComplete="new-password"
-                      value={confirmNewPassInput}
-                      onChange={(e) => {
-                        setConfirmNewPassInput(e.target.value);
-                        if (passFeedback) setPassFeedback(null);
-                      }}
-                      placeholder="Ulangi kata sandi baru"
-                      className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0B0F17] border border-white/15 focus:border-[#10B981] focus:outline-none text-sm text-white"
-                      required
-                    />
+                    <div className="relative">
+                      <input
+                        id="admin-confirm-new-pass"
+                        type={showConfirmNewPass ? 'text' : 'password'}
+                        minLength={6}
+                        autoComplete="new-password"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        value={confirmNewPassInput}
+                        onChange={(e) => {
+                          setConfirmNewPassInput(e.target.value);
+                          if (passFeedback) setPassFeedback(null);
+                        }}
+                        placeholder="Ulangi kata sandi baru"
+                        className="relative z-10 w-full min-h-[44px] pl-3.5 pr-11 rounded-xl bg-[#0B0F17] border border-white/15 focus:border-[#10B981] focus:outline-none text-sm text-white"
+                        required
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowConfirmNewPass((prev) => !prev)}
+                        aria-label={
+                          showConfirmNewPass ? 'Sembunyikan konfirmasi' : 'Tampilkan konfirmasi'
+                        }
+                        className="absolute right-2 top-1/2 -translate-y-1/2 z-20 min-h-[34px] min-w-[34px] rounded-lg text-slate-400 hover:text-white flex items-center justify-center transition-colors"
+                      >
+                        {showConfirmNewPass ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
                   </div>
 
                   {passFeedback && (

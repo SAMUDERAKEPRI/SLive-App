@@ -24,6 +24,26 @@
   .font-display {
     font-family: var(--font-display);
   }
+
+  input,
+  textarea,
+  select {
+    -webkit-user-select: text;
+    user-select: text;
+    touch-action: manipulation;
+  }
+
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus,
+  textarea:-webkit-autofill,
+  select:-webkit-autofill {
+    -webkit-text-fill-color: #ffffff;
+    caret-color: #ffffff;
+    -webkit-box-shadow: 0 0 0 1000px #0b0f17 inset;
+    box-shadow: 0 0 0 1000px #0b0f17 inset;
+    transition: background-color 5000s ease-in-out 0s;
+  }
 }
 
 /* Safe-area helpers for Android WebView / Capacitor & iOS notch devices */
