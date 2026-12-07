@@ -2,6 +2,7 @@ import type { FirebaseApp } from 'firebase/app';
 import type { Auth } from 'firebase/auth';
 import type { Firestore } from 'firebase/firestore';
 import {
+  LIVE_STREAMS,
   SHORT_VIDEOS,
   SMESSAGING_URL,
   UMKM_PRODUCTS,
@@ -9,9 +10,12 @@ import {
 } from '../data/mockSliveData';
 import type {
   CurrencyCode,
+  LiveStreamItem,
+  NewLiveStreamInput,
   NewProductVideoInput,
   NotificationPrefs,
   ShortVideoItem,
+  SliveStudioDraft,
   SliveUser,
   UmkmProduct,
   UserRole,
@@ -30,6 +34,8 @@ const STORAGE_KEYS = {
   user: 'slive_user_v1',
   customProducts: 'slive_custom_products_v1',
   customVideos: 'slive_custom_videos_v1',
+  customLiveStreams: 'slive_custom_live_v1',
+  studioDraft: 'slive_studio_draft_v1',
   likedIds: 'slive_liked_videos_v1',
   savedIds: 'slive_saved_videos_v1',
   commentsMap: 'slive_comments_v1',
@@ -373,76 +379,90 @@ export const sliveDataService = {
   async addProductAndVideo(
     input: NewProductVideoInput,
     user: SliveUser | null
-  ): Promise<{ product: UmkmProduct; video: ShortVideoItem }> {
+  ): Promise<{ product: UmkmProduct | null; video: ShortVideoItem }> {
     const idSuffix = Date.now().toString(36);
     const storeName = user?.name || 'UMKM Mitra SLive Kepri';
-    const location = user?.city || 'Tanjungpinang, Kepri';
+    const location = input.location?.trim() || user?.city || 'Tanjungpinang, Kepri';
     const image = input.imageUrl.trim() || '/products/1.jpg';
+    const videoUrl = input.videoUrl?.trim() || '/videos/vid-vinana.mp4';
     const shipping = input.shippingScope?.trim() || 'Kepri · Nasional · Batam–Singapura';
 
-    const newProduct: UmkmProduct = {
-      id: `prod-user-${idSuffix}`,
-      name: input.name.trim(),
-      nameEn: input.name.trim(),
-      price: Math.max(1000, Math.round(input.priceIdr)),
-      storeName,
-      ownerName: user?.name,
-      storeAvatar: user?.avatar || VINANA_AVATAR,
-      storeLocation: location,
-      storeLocationEn: location,
-      verified: true,
-      exportReady: Boolean(input.halalId || input.pirtNumber),
-      shippingScope: shipping,
-      shippingScopeEn: shipping,
-      halalId: input.halalId?.trim() || undefined,
-      pirtNumber: input.pirtNumber?.trim() || undefined,
-      category: input.category,
-      soldCount: 1,
-      rating: '5.0',
-      stock: Math.max(1, Math.round(input.stock)),
-      weight: '250g',
-      image,
-      description:
-        input.caption?.trim() ||
-        `Produk unggulan ${input.name.trim()} oleh ${storeName} (${location}). Pesan langsung melalui SMessaging.`,
-      descriptionEn:
-        input.caption?.trim() ||
-        `Featured product ${input.name.trim()} by ${storeName} (${location}). Order directly via SMessaging.`,
-      smessagingUrl: SMESSAGING_URL,
-      smessagingHandle: input.smessagingHandle?.trim().replace(/^@+/, '') || undefined,
-      createdByUserId: user?.id,
-    };
+    const existingAll = this.getProductsSync();
+    const linkedExisting = input.linkedProductId
+      ? existingAll.find((p) => p.id === input.linkedProductId)
+      : undefined;
 
+    let createdProduct: UmkmProduct | null = null;
+    let targetProductId = linkedExisting?.id ?? `prod-user-${idSuffix}`;
+
+    if (!linkedExisting) {
+      createdProduct = {
+        id: targetProductId,
+        name: input.name.trim(),
+        nameEn: input.name.trim(),
+        price: Math.max(1000, Math.round(input.priceIdr)),
+        storeName,
+        ownerName: user?.name,
+        storeAvatar: user?.avatar || VINANA_AVATAR,
+        storeLocation: location,
+        storeLocationEn: location,
+        verified: true,
+        exportReady: Boolean(input.halalId || input.pirtNumber),
+        shippingScope: shipping,
+        shippingScopeEn: shipping,
+        halalId: input.halalId?.trim() || undefined,
+        pirtNumber: input.pirtNumber?.trim() || undefined,
+        category: input.category,
+        soldCount: 1,
+        rating: '5.0',
+        stock: Math.max(1, Math.round(input.stock)),
+        weight: '250g',
+        image,
+        description:
+          input.caption?.trim() ||
+          `Produk unggulan ${input.name.trim()} oleh ${storeName} (${location}). Pesan langsung melalui SMessaging.`,
+        descriptionEn:
+          input.caption?.trim() ||
+          `Featured product ${input.name.trim()} by ${storeName} (${location}). Order directly via SMessaging.`,
+        smessagingUrl: SMESSAGING_URL,
+        smessagingHandle: input.smessagingHandle?.trim().replace(/^@+/, '') || undefined,
+        createdByUserId: user?.id,
+      };
+    }
+
+    const displayTitle = input.videoTitle?.trim() || input.name.trim() || linkedExisting?.name || 'Tayangan UMKM Kepri';
     const newVideo: ShortVideoItem = {
       id: `vid-user-${idSuffix}`,
-      creatorName: user?.name || storeName,
+      creatorName: user?.name || linkedExisting?.ownerName || storeName,
       creatorHandle: user?.username || '@umkm_kepri',
-      storeName,
-      ownerName: user?.name,
-      storeAvatar: user?.avatar || VINANA_AVATAR,
+      storeName: linkedExisting?.storeName || storeName,
+      ownerName: user?.name || linkedExisting?.ownerName,
+      storeAvatar: user?.avatar || linkedExisting?.storeAvatar || VINANA_AVATAR,
       verified: true,
       location,
-      title: input.videoTitle?.trim() || input.name.trim(),
-      titleEn: input.videoTitle?.trim() || input.name.trim(),
+      title: displayTitle,
+      titleEn: displayTitle,
       caption:
         input.caption?.trim() ||
-        `${input.name.trim()} tersedia di etalase ${storeName}. Ketuk produk di bawah untuk pesan lewat SMessaging!`,
+        `${displayTitle} tersedia di etalase ${linkedExisting?.storeName || storeName}. Ketuk produk di bawah untuk pesan lewat SMessaging!`,
       captionEn:
         input.caption?.trim() ||
-        `${input.name.trim()} is now in ${storeName}'s showcase. Tap the product pill below to order on SMessaging!`,
+        `${displayTitle} is now in ${linkedExisting?.storeName || storeName}'s showcase. Tap the product pill below to order on SMessaging!`,
       durationSec: 5,
       likes: 1,
       commentsCount: 0,
       shares: 0,
-      posterImage: image,
-      videoUrl: '/videos/vid-vinana.mp4',
-      pinnedProductId: newProduct.id,
+      posterImage: image || linkedExisting?.image || '/products/1.jpg',
+      videoUrl,
+      pinnedProductId: targetProductId,
       initialComments: [],
       createdByUserId: user?.id,
     };
 
-    const prevProducts = readJson<UmkmProduct[]>(STORAGE_KEYS.customProducts, []);
-    writeJson(STORAGE_KEYS.customProducts, [newProduct, ...prevProducts]);
+    if (createdProduct) {
+      const prevProducts = readJson<UmkmProduct[]>(STORAGE_KEYS.customProducts, []);
+      writeJson(STORAGE_KEYS.customProducts, [createdProduct, ...prevProducts]);
+    }
 
     const prevVideos = readJson<ShortVideoItem[]>(STORAGE_KEYS.customVideos, []);
     writeJson(STORAGE_KEYS.customVideos, [newVideo, ...prevVideos]);
@@ -450,10 +470,12 @@ export const sliveDataService = {
     const fb = await getFirebaseRuntime();
     if (fb) {
       try {
-        await fb.firestoreMod.setDoc(
-          fb.firestoreMod.doc(fb.db, SLIVE_COLLECTIONS.products, newProduct.id),
-          newProduct
-        );
+        if (createdProduct) {
+          await fb.firestoreMod.setDoc(
+            fb.firestoreMod.doc(fb.db, SLIVE_COLLECTIONS.products, createdProduct.id),
+            createdProduct
+          );
+        }
         await fb.firestoreMod.setDoc(
           fb.firestoreMod.doc(fb.db, SLIVE_COLLECTIONS.videos, newVideo.id),
           newVideo
@@ -463,7 +485,72 @@ export const sliveDataService = {
       }
     }
 
-    return { product: newProduct, video: newVideo };
+    return { product: createdProduct, video: newVideo };
+  },
+
+  // --- Live Streams & Studio Drafts ---
+  getLiveStreamsSync(): LiveStreamItem[] {
+    const custom = readJson<LiveStreamItem[]>(STORAGE_KEYS.customLiveStreams, []);
+    return [...custom, ...LIVE_STREAMS];
+  },
+
+  async addLiveStream(
+    input: NewLiveStreamInput,
+    products: UmkmProduct[],
+    user: SliveUser | null
+  ): Promise<LiveStreamItem> {
+    const idSuffix = Date.now().toString(36);
+    const pinned = products.find((p) => p.id === input.pinnedProductId) ?? products[0];
+    const storeName = user?.name || pinned?.storeName || 'UMKM Mitra SLive Kepri';
+    const hostName = user?.name || pinned?.ownerName || 'Host UMKM Kepri';
+    const newStream: LiveStreamItem = {
+      id: `live-user-${idSuffix}`,
+      title: input.title.trim(),
+      titleEn: input.title.trim(),
+      hostName,
+      storeName,
+      storeAvatar: user?.avatar || pinned?.storeAvatar || VINANA_AVATAR,
+      verified: true,
+      location: input.location.trim() || user?.city || 'Tanjungpinang, Kepri',
+      viewers: 128,
+      category: input.category,
+      posterImage: pinned?.image || '/products/1.jpg',
+      videoUrl: '/videos/vid-vinana.mp4',
+      pinnedProductId: pinned.id,
+      basketProductIds: [
+        pinned.id,
+        ...products.filter((p) => p.id !== pinned.id).slice(0, 2).map((p) => p.id),
+      ],
+      initialChat: [
+        {
+          id: `lc-studio-${idSuffix}`,
+          user: storeName,
+          message: `Siaran langsung dimulai dari ${input.location}! Ketuk Etalase di bawah untuk memesan ${pinned.name} via SMessaging.`,
+          messageEn: `Live broadcast started from ${input.location}! Tap Showcase below to order ${pinned.nameEn} via SMessaging.`,
+          isHost: true,
+        },
+      ],
+    };
+
+    const prev = readJson<LiveStreamItem[]>(STORAGE_KEYS.customLiveStreams, []);
+    writeJson(STORAGE_KEYS.customLiveStreams, [newStream, ...prev]);
+    return newStream;
+  },
+
+  getStudioDraft(): SliveStudioDraft | null {
+    return readJson<SliveStudioDraft | null>(STORAGE_KEYS.studioDraft, null);
+  },
+
+  saveStudioDraft(draft: SliveStudioDraft): void {
+    writeJson(STORAGE_KEYS.studioDraft, draft);
+  },
+
+  clearStudioDraft(): void {
+    try {
+      window.localStorage.removeItem(STORAGE_KEYS.studioDraft);
+    } catch {
+      // Ignore storage error
+    }
   },
 
   // --- Video Interactions (Likes, Bookmarks, Comments) ---

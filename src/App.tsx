@@ -9,6 +9,7 @@ import { ProductDrawer } from './components/ProductDrawer';
 import { PublicLegalPage } from './components/PublicLegalPage';
 import { SettingsPage, type SettingsSubPage } from './components/SettingsPage';
 import { Sidebar } from './components/Sidebar';
+import { SliveStudioModal } from './components/SliveStudioModal';
 import { SmessagingPreviewToast } from './components/SmessagingPreviewToast';
 import { VideoFeed } from './components/VideoFeed';
 import { UI_TEXT } from './i18n/translations';
@@ -17,7 +18,9 @@ import { sliveDataService } from './services/sliveDataService';
 import type {
   CurrencyCode,
   Language,
+  LiveStreamItem,
   MainTab,
+  NewLiveStreamInput,
   NewProductVideoInput,
   NotificationPrefs,
   ProductVariant,
@@ -82,6 +85,11 @@ export default function App() {
   const [videos, setVideos] = useState<ShortVideoItem[]>(() =>
     sliveDataService.getVideosSync()
   );
+  const [liveStreams, setLiveStreams] = useState<LiveStreamItem[]>(() =>
+    sliveDataService.getLiveStreamsSync()
+  );
+  const [studioOpen, setStudioOpen] = useState(false);
+  const [pendingLiveRoomId, setPendingLiveRoomId] = useState<string | null>(null);
   const [likedIds, setLikedIds] = useState<Record<string, boolean>>(() =>
     sliveDataService.getLikedMap()
   );
@@ -229,12 +237,21 @@ export default function App() {
 
   const handleAddProductVideo = async (input: NewProductVideoInput) => {
     const created = await sliveDataService.addProductAndVideo(input, user);
-    setProducts((prev) => [created.product, ...prev]);
+    if (created.product) {
+      setProducts((prev) => [created.product!, ...prev]);
+    }
     setVideos((prev) => [created.video, ...prev]);
     setCommentsByVideo((prev) => ({
       ...prev,
       [created.video.id]: [],
     }));
+  };
+
+  const handlePublishLive = async (input: NewLiveStreamInput) => {
+    const createdStream = await sliveDataService.addLiveStream(input, products, user);
+    setLiveStreams((prev) => [createdStream, ...prev]);
+    setActiveTab('live');
+    setPendingLiveRoomId(createdStream.id);
   };
 
   const handleLogout = () => {
@@ -354,6 +371,9 @@ export default function App() {
             lang={lang}
             currency={currency}
             products={products}
+            streams={liveStreams}
+            externalActiveStreamId={pendingLiveRoomId}
+            onClearExternalStreamId={() => setPendingLiveRoomId(null)}
             dataSaverMode={dataSaverMode}
             defaultMuted={defaultMuted}
             onToggleDataSaver={() => setDataSaverMode((prev) => !prev)}
@@ -399,6 +419,7 @@ export default function App() {
             onOpenSmessaging={() => handleOpenSmessaging(null)}
             onInspectProduct={setInspectedProduct}
             onAddProductVideo={handleAddProductVideo}
+            onOpenStudio={() => setStudioOpen(true)}
             onBoostProducts={handleBoostProducts}
             onOpenLegalRoute={handleOpenLegalRoute}
           />
@@ -407,6 +428,20 @@ export default function App() {
 
       {/* Mobile Non-Fixed Bottom Navigation Bar (< 768px) */}
       <BottomNav lang={lang} activeTab={activeTab} onSelectTab={handleSelectTab} />
+
+      {/* SLive Studio Modal */}
+      <SliveStudioModal
+        open={studioOpen}
+        lang={lang}
+        currency={currency}
+        user={user}
+        products={prioritizedProducts}
+        dataSaverMode={dataSaverMode}
+        onClose={() => setStudioOpen(false)}
+        onToggleDataSaver={() => setDataSaverMode((prev) => !prev)}
+        onPublishPost={handleAddProductVideo}
+        onPublishLive={handlePublishLive}
+      />
 
       {/* Login / Register Modal */}
       <AuthModal

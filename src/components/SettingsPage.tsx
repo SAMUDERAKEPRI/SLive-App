@@ -6,6 +6,7 @@ import {
   BadgeCheck,
   BarChart3,
   Bell,
+  BookOpen,
   CheckCircle2,
   ChevronRight,
   Coins,
@@ -39,11 +40,13 @@ import type {
 import { AnalyticsView } from './AnalyticsView';
 import { ProfileView } from './ProfileView';
 import { SafeImage } from './SafeImage';
+import { UserGuideView } from './UserGuideView';
 
 export type SettingsSubPage =
   | 'main'
   | 'profile'
   | 'analytics'
+  | 'guide'
   | 'notifications'
   | 'help'
   | 'legal';
@@ -73,6 +76,7 @@ interface SettingsPageProps {
   onOpenSmessaging: () => void;
   onInspectProduct: (product: UmkmProduct) => void;
   onAddProductVideo: (input: NewProductVideoInput) => Promise<void>;
+  onOpenStudio?: () => void;
   onBoostProducts?: (productIds: string[]) => void;
   onOpenLegalRoute: (route: '/privacy' | '/delete-account') => void;
 }
@@ -102,6 +106,7 @@ export function SettingsPage({
   onOpenSmessaging,
   onInspectProduct,
   onAddProductVideo,
+  onOpenStudio,
   onBoostProducts,
   onOpenLegalRoute,
 }: SettingsPageProps) {
@@ -186,6 +191,7 @@ export function SettingsPage({
           boostedProductIds={boostedProductIds}
           onBack={() => onChangeSubPage('main')}
           onOpenAnalytics={() => onChangeSubPage('analytics')}
+          onOpenStudio={onOpenStudio}
           onLogout={() => {
             onLogout();
             onChangeSubPage('main');
@@ -194,6 +200,18 @@ export function SettingsPage({
           onJumpToForYou={() => onNavigateTab('foryou')}
           onAddProductVideo={onAddProductVideo}
           onBoostProducts={onBoostProducts}
+        />
+      </section>
+    );
+  }
+
+  if (subPage === 'guide') {
+    return (
+      <section aria-label={lang === 'en' ? 'SLive User Guide' : 'Panduan Penggunaan SLive'} className="w-full max-w-4xl mx-auto px-3 sm:px-4 lg:px-6 py-5 lg:py-8 overflow-x-hidden">
+        <UserGuideView
+          lang={lang}
+          onBack={() => onChangeSubPage('main')}
+          onNavigateTab={onNavigateTab}
         />
       </section>
     );
@@ -299,6 +317,31 @@ export function SettingsPage({
           <h2 className="text-xl font-bold text-white">{st.helpTitle}</h2>
           <p className="mt-1 text-xs sm:text-sm text-slate-400">{st.helpDesc}</p>
         </div>
+
+        <button
+          type="button"
+          onClick={() => onChangeSubPage('guide')}
+          className="w-full rounded-2xl bg-[#131924] border border-[#10B981]/35 hover:border-[#10B981] p-4 flex items-center justify-between gap-3 text-left transition-colors"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#10B981]/15 border border-[#10B981]/35 flex items-center justify-center text-[#10B981] shrink-0">
+              <BookOpen className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-white truncate">
+                {lang === 'en'
+                  ? 'Open Complete SLive Guide (Buyers & MSMEs)'
+                  : 'Panduan Penggunaan SLive (Pembeli & UMKM)'}
+              </p>
+              <p className="text-xs text-slate-400 truncate">
+                {lang === 'en'
+                  ? 'Step-by-step guide with visual previews and PDF export'
+                  : 'Langkah lengkap Pembeli & Penjual UMKM + ekspor PDF'}
+              </p>
+            </div>
+          </div>
+          <ChevronRight className="w-4 h-4 text-[#10B981] shrink-0" />
+        </button>
 
         <div className="space-y-3">
           {faqs.map((faq, idx) => {
@@ -669,6 +712,31 @@ export function SettingsPage({
         </div>
 
         <div className="divide-y divide-white/[0.06]">
+          <button
+            type="button"
+            onClick={() => onChangeSubPage('guide')}
+            className="w-full px-4 sm:px-6 py-4 flex items-center justify-between gap-3 hover:bg-white/[0.03] text-left transition-colors"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-[#10B981]/15 border border-[#10B981]/35 flex items-center justify-center text-[#10B981] shrink-0">
+                <BookOpen className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-white truncate">
+                  {lang === 'en'
+                    ? 'SLive User Guide (Buyers & MSMEs)'
+                    : 'Panduan Penggunaan SLive (Pembeli & UMKM)'}
+                </p>
+                <p className="text-xs text-slate-400 truncate">
+                  {lang === 'en'
+                    ? 'Complete walkthrough for For You, Live, Showcase, SLive Studio & SMessaging'
+                    : 'Panduan lengkap For You, Live, Etalase, SLive Studio & SMessaging (+ PDF)'}
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[#10B981] shrink-0" />
+          </button>
+
           <button
             type="button"
             onClick={() => onChangeSubPage('notifications')}

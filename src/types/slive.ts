@@ -147,7 +147,42 @@ export interface NewProductVideoInput {
   pirtNumber?: string;
   imageUrl: string;
   videoTitle?: string;
+  videoUrl?: string;
+  location?: string;
   caption?: string;
   shippingScope?: string;
   smessagingHandle?: string;
+  linkedProductId?: string;
 }
+
+export interface NewLiveStreamInput {
+  title: string;
+  pinnedProductId: string;
+  location: string;
+  category: Exclude<ProductCategory, 'Semua'>;
+  dataSaverRecommended?: boolean;
+}
+
+export interface SliveStudioDraft {
+  studioTab: 'video' | 'photo' | 'live';
+  step: 'media' | 'details';
+  title: string;
+  narrative: string;
+  category: Exclude<ProductCategory, 'Semua'>;
+  location: string;
+  priceIdr: string;
+  stock: string;
+  halalId: string;
+  pirtNumber: string;
+  linkedProductId: string;
+  smessagingHandle: string;
+  coverImage: string;
+  extraPhotos: string[];
+  videoUrl: string;
+  liveTitle: string;
+  liveProductId: string;
+  liveLocation: string;
+  liveDataSaver: boolean;
+  savedAt: string;
+}
+

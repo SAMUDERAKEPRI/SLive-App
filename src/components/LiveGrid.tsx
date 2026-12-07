@@ -38,6 +38,9 @@ interface LiveGridProps {
   lang: Language;
   currency: CurrencyCode;
   products: UmkmProduct[];
+  streams?: LiveStreamItem[];
+  externalActiveStreamId?: string | null;
+  onClearExternalStreamId?: () => void;
   dataSaverMode: boolean;
   defaultMuted: boolean;
   onToggleDataSaver: () => void;
@@ -48,17 +51,23 @@ export function LiveGrid({
   lang,
   currency,
   products,
+  streams,
+  externalActiveStreamId,
+  onClearExternalStreamId,
   dataSaverMode,
   defaultMuted,
   onToggleDataSaver,
   onOpenSmessaging,
 }: LiveGridProps) {
+  const resolvedStreams = streams && streams.length > 0 ? streams : LIVE_STREAMS;
   const [selectedCategory, setSelectedCategory] = useState<ProductCategory>('Semua');
   const [activeStreamId, setActiveStreamId] = useState<string | null>(null);
   const [isMuted, setIsMuted] = useState(defaultMuted);
   const [autoplayBlockedMuted, setAutoplayBlockedMuted] = useState(false);
   const [videoError, setVideoError] = useState(false);
-  const [pinnedProductId, setPinnedProductId] = useState<string>(LIVE_STREAMS[0].pinnedProductId);
+  const [pinnedProductId, setPinnedProductId] = useState<string>(
+    resolvedStreams[0]?.pinnedProductId || LIVE_STREAMS[0].pinnedProductId
+  );
   const [viewerOffset, setViewerOffset] = useState(0);
   const [cheersCount, setCheersCount] = useState(284);
   const [floatingHearts, setFloatingHearts] = useState<{ id: number; rightPx: number }[]>([]);
@@ -70,7 +79,7 @@ export function LiveGrid({
 
   const [chatByStream, setChatByStream] = useState<Record<string, LiveChatMessage[]>>(() => {
     const map: Record<string, LiveChatMessage[]> = {};
-    for (const s of LIVE_STREAMS) {
+    for (const s of resolvedStreams) {
       map[s.id] = s.initialChat;
     }
     return map;
@@ -85,14 +94,35 @@ export function LiveGrid({
   const resolveProduct = (id: string) => products.find((p) => p.id === id) ?? products[0];
 
   const filteredStreams = useMemo(() => {
-    if (selectedCategory === 'Semua') return LIVE_STREAMS;
-    return LIVE_STREAMS.filter((s) => s.category === selectedCategory);
-  }, [selectedCategory]);
+    if (selectedCategory === 'Semua') return resolvedStreams;
+    return resolvedStreams.filter((s) => s.category === selectedCategory);
+  }, [selectedCategory, resolvedStreams]);
 
   const activeStream: LiveStreamItem | null = useMemo(
-    () => LIVE_STREAMS.find((s) => s.id === activeStreamId) ?? null,
-    [activeStreamId]
+    () => resolvedStreams.find((s) => s.id === activeStreamId) ?? null,
+    [activeStreamId, resolvedStreams]
   );
+
+  useEffect(() => {
+    setChatByStream((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const s of resolvedStreams) {
+        if (!next[s.id]) {
+          next[s.id] = s.initialChat;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [resolvedStreams]);
+
+  useEffect(() => {
+    if (externalActiveStreamId) {
+      setActiveStreamId(externalActiveStreamId);
+      onClearExternalStreamId?.();
+    }
+  }, [externalActiveStreamId, onClearExternalStreamId]);
 
   useEffect(() => {
     setIsMuted(defaultMuted);
@@ -233,7 +263,7 @@ export function LiveGrid({
           <div className="flex items-center gap-2 text-xs font-semibold text-[#06B6D4]">
             <Radio className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span className="tabular-nums">
-              {LIVE_STREAMS.length} {lt.activeChannelsLabel}
+              {resolvedStreams.length} {lt.activeChannelsLabel}
             </span>
           </div>
           <h1 className="mt-1 text-2xl lg:text-3xl font-bold text-white tracking-tight truncate">

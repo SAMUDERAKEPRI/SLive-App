@@ -56,7 +56,7 @@ export function Sidebar({
   return (
     <aside
       aria-label={t.nav.sidebarAria}
-      className="hidden lg:flex lg:flex-col w-[228px] shrink-0 h-[100dvh] sticky top-0 bg-[#0B0F17] border-r border-white/[0.08] p-4 justify-between select-none"
+      className="print:hidden hidden lg:flex lg:flex-col w-[228px] shrink-0 h-[100dvh] sticky top-0 bg-[#0B0F17] border-r border-white/[0.08] p-4 justify-between select-none"
     >
       {/* Top Section: Brand + Search + Vertical Menu */}
       <div className="space-y-5 min-w-0">

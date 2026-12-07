@@ -39,6 +39,7 @@ interface ProfileViewProps {
   boostedProductIds?: Record<string, boolean>;
   onBack: () => void;
   onOpenAnalytics: () => void;
+  onOpenStudio?: () => void;
   onLogout: () => void;
   onInspectProduct: (product: UmkmProduct) => void;
   onJumpToForYou: () => void;
@@ -64,6 +65,7 @@ export function ProfileView({
   boostedProductIds = {},
   onBack,
   onOpenAnalytics,
+  onOpenStudio,
   onLogout,
   onInspectProduct,
   onJumpToForYou,
@@ -198,10 +200,20 @@ export function ProfileView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {onOpenStudio && (
+              <button
+                type="button"
+                onClick={onOpenStudio}
+                className="min-h-[42px] px-4 rounded-xl bg-[#10B981] hover:bg-[#34D399] text-[#051314] text-xs font-bold inline-flex items-center gap-1.5 transition-colors shadow-sm"
+              >
+                <Sparkles className="w-4 h-4 shrink-0" />
+                <span>+ Buat / SLive Studio</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setShowAddForm((prev) => !prev)}
-              className="min-h-[42px] px-4 rounded-xl bg-teal-400 hover:bg-teal-300 text-[#051314] text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+              className="min-h-[42px] px-3.5 rounded-xl bg-teal-400/15 border border-teal-400/40 hover:bg-teal-400/25 text-teal-300 text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
             >
               <Plus className="w-4 h-4 shrink-0" />
               <span>{pt.addBtn.replace(/^\+\s*/, '')}</span>

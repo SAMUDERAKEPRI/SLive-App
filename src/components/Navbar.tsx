@@ -29,7 +29,7 @@ export function Navbar({
   ];
 
   return (
-    <header className="lg:hidden shrink-0 z-40 pt-[env(safe-area-inset-top)] bg-[#0B0F17]/95 backdrop-blur-md border-b border-white/[0.08]">
+    <header className="print:hidden lg:hidden shrink-0 z-40 pt-[env(safe-area-inset-top)] bg-[#0B0F17]/95 backdrop-blur-md border-b border-white/[0.08]">
       <div className="max-w-6xl mx-auto h-12 md:h-14 px-3 sm:px-4 flex items-center justify-between gap-2">
         {/* Mobile (<768px): Minimal Logo + Wordmark Only */}
         <button

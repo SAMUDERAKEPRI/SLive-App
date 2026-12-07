@@ -103,3 +103,32 @@
   animation: sliveFloatHeart 1.5s ease-out forwards;
   will-change: transform, opacity;
 }
+
+/* Clean PDF / Print styling for Panduan Penggunaan SLive */
+@media print {
+  html,
+  body,
+  main,
+  #root {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  .print-reset-container {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+  }
+
+  .print-reset-container h1,
+  .print-reset-container h2,
+  .print-reset-container h3,
+  .print-reset-container p,
+  .print-reset-container li,
+  .print-reset-container span {
+    color: #0f172a !important;
+  }
+}
+
