@@ -89,6 +89,7 @@ export default function App() {
     sliveDataService.getLiveStreamsSync()
   );
   const [studioOpen, setStudioOpen] = useState(false);
+  const [autoOpenVideoId, setAutoOpenVideoId] = useState<string | null>(null);
   const [pendingLiveRoomId, setPendingLiveRoomId] = useState<string | null>(null);
   const [likedIds, setLikedIds] = useState<Record<string, boolean>>(() =>
     sliveDataService.getLikedMap()
@@ -245,6 +246,16 @@ export default function App() {
       ...prev,
       [created.video.id]: [],
     }));
+    return created;
+  };
+
+  const handlePublishStudioPost = async (input: NewProductVideoInput) => {
+    const created = await handleAddProductVideo(input);
+    setStudioOpen(false);
+    setAutoOpenVideoId(created.video.id);
+    setActiveTab('foryou');
+    mainRef.current?.scrollTo({ top: 0 });
+    window.scrollTo({ top: 0 });
   };
 
   const handlePublishLive = async (input: NewLiveStreamInput) => {
@@ -358,6 +369,8 @@ export default function App() {
             dataSaverMode={dataSaverMode}
             defaultMuted={defaultMuted}
             autoPlayVideos={notifPrefs.autoPlayVideos}
+            autoOpenVideoId={autoOpenVideoId}
+            onClearAutoOpenVideo={() => setAutoOpenVideoId(null)}
             onToggleDataSaver={() => setDataSaverMode((prev) => !prev)}
             onToggleLike={handleToggleLike}
             onToggleSave={handleToggleSave}
@@ -418,7 +431,9 @@ export default function App() {
             onNavigateTab={handleSelectTab}
             onOpenSmessaging={() => handleOpenSmessaging(null)}
             onInspectProduct={setInspectedProduct}
-            onAddProductVideo={handleAddProductVideo}
+            onAddProductVideo={async (input) => {
+              await handleAddProductVideo(input);
+            }}
             onOpenStudio={() => setStudioOpen(true)}
             onBoostProducts={handleBoostProducts}
             onOpenLegalRoute={handleOpenLegalRoute}
@@ -439,7 +454,7 @@ export default function App() {
         dataSaverMode={dataSaverMode}
         onClose={() => setStudioOpen(false)}
         onToggleDataSaver={() => setDataSaverMode((prev) => !prev)}
-        onPublishPost={handleAddProductVideo}
+        onPublishPost={handlePublishStudioPost}
         onPublishLive={handlePublishLive}
       />
 

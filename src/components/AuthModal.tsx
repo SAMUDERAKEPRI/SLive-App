@@ -28,6 +28,7 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
+  const [smessagingHandle, setSmessagingHandle] = useState('');
   const [city, setCity] = useState(KEPRI_CITIES[0]);
   const [role, setRole] = useState<UserRole>('seller');
   const [submitting, setSubmitting] = useState(false);
@@ -48,11 +49,10 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!contact.trim()) return;
     setSubmitting(true);
     try {
       const user = await sliveDataService.loginWithCredentials({
-        contact,
+        contact: contact.trim() || 'umkm.kepri@slive.id',
         password: password || 'slive123',
       });
       onSuccess(user);
@@ -64,16 +64,18 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
 
   const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !contact.trim()) return;
     setSubmitting(true);
     try {
+      const resolvedName = name.trim() || (role === 'seller' ? 'UMKM Mitra Kepri' : 'Anggota SLive Kepri');
+      const resolvedContact = contact.trim() || 'umkm.baru@slive.id';
       const user = await sliveDataService.registerUser({
-        name,
-        username: username || name,
-        contact,
+        name: resolvedName,
+        username: username.trim() || smessagingHandle.trim() || resolvedName,
+        contact: resolvedContact,
         password: password || 'slive123',
         city,
         role,
+        smessagingHandle: smessagingHandle.trim() || undefined,
       });
       onSuccess(user);
       onClose();
@@ -190,7 +192,6 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
                   <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="password"
-                    required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder={at.passwordPlaceholder}
@@ -292,6 +293,19 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
 
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1">
+                  {at.smessagingHandleLabel}
+                </label>
+                <input
+                  type="text"
+                  value={smessagingHandle}
+                  onChange={(e) => setSmessagingHandle(e.target.value)}
+                  placeholder={at.smessagingHandlePlaceholder}
+                  className="w-full min-h-[42px] rounded-xl bg-[#0B0F17] border border-white/10 px-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-teal-400"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1">
                   {at.contactLabel}
                 </label>
                 <input
@@ -310,7 +324,6 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
                 </label>
                 <input
                   type="password"
-                  required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={at.passwordPlaceholder}

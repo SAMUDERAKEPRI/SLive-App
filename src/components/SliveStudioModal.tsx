@@ -121,7 +121,9 @@ export function SliveStudioModal({
 
   // Media fields
   const [videoUrl, setVideoUrl] = useState<string>(VIDEO_PRESETS[0].url);
+  const [videoBlob, setVideoBlob] = useState<Blob | null>(null);
   const [videoSourceName, setVideoSourceName] = useState<string>('Clip UMKM Kepri (5s)');
+  const [videoFileSize, setVideoFileSize] = useState<string | null>(null);
   const [coverImage, setCoverImage] = useState<string>(PHOTO_PRESETS[0].url);
   const [photos, setPhotos] = useState<string[]>([PHOTO_PRESETS[0].url]);
   const [photoUrlInput, setPhotoUrlInput] = useState('');
@@ -181,10 +183,15 @@ export function SliveStudioModal({
     }
     setSavedDraftAvailable(sliveDataService.getStudioDraft());
     setLiveDataSaver(dataSaverMode);
+    if (user?.smessagingHandle) {
+      setSmessagingHandle(user.smessagingHandle);
+    } else if (user?.username) {
+      setSmessagingHandle(user.username.replace(/^@+/, ''));
+    }
     if (!liveProductId && products[0]?.id) {
       setLiveProductId(products[0].id);
     }
-  }, [open, dataSaverMode, liveProductId, products]);
+  }, [open, dataSaverMode, liveProductId, products, user]);
 
   useEffect(() => {
     return () => {
@@ -269,16 +276,61 @@ export function SliveStudioModal({
     window.setTimeout(() => setDraftNotice(null), 2600);
   };
 
+  const captureVideoPoster = (blobUrl: string) => {
+    try {
+      const tempVideo = document.createElement('video');
+      tempVideo.muted = true;
+      tempVideo.playsInline = true;
+      tempVideo.preload = 'metadata';
+      tempVideo.src = blobUrl;
+      tempVideo.onloadeddata = () => {
+        try {
+          tempVideo.currentTime = Math.min(0.4, (tempVideo.duration || 1) * 0.2);
+        } catch {
+          // Ignore seek error
+        }
+      };
+      tempVideo.onseeked = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          const ratio = tempVideo.videoWidth && tempVideo.videoHeight
+            ? tempVideo.videoHeight / tempVideo.videoWidth
+            : 16 / 9;
+          canvas.width = 240;
+          canvas.height = Math.round(240 * ratio);
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.drawImage(tempVideo, 0, 0, canvas.width, canvas.height);
+            const thumb = canvas.toDataURL('image/jpeg', 0.65);
+            if (thumb && thumb.length < 80_000) {
+              setCoverImage(thumb);
+              setPhotos((prev) => [thumb, ...prev.filter((p) => !p.startsWith('data:'))].slice(0, 3));
+            }
+          }
+        } catch {
+          // Fallback cleanly to default cover image
+        }
+      };
+    } catch {
+      // Ignore unsupported environment
+    }
+  };
+
   const handleVideoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     stopCameraStream();
     const objUrl = URL.createObjectURL(file);
+    setVideoBlob(file);
     setVideoUrl(objUrl);
     setVideoSourceName(file.name);
+    const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+    setVideoFileSize(`${sizeMb} MB`);
     if (!title.trim()) {
       setTitle(file.name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' '));
     }
+    captureVideoPoster(objUrl);
+    e.target.value = '';
   };
 
   const handlePhotoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -386,8 +438,11 @@ export function SliveStudioModal({
     recorder.onstop = () => {
       const blob = new Blob(chunks, { type: 'video/mp4' });
       const recordedUrl = URL.createObjectURL(blob);
+      setVideoBlob(blob);
       setVideoUrl(recordedUrl);
       setVideoSourceName(isId ? 'Rekaman Kamera SLive Studio' : 'SLive Studio Camera Clip');
+      setVideoFileSize(`${(blob.size / (1024 * 1024)).toFixed(1)} MB`);
+      captureVideoPoster(recordedUrl);
       stopCameraStream();
     };
     recorder.start();
@@ -430,6 +485,7 @@ export function SliveStudioModal({
         imageUrl: coverImage || photos[0] || PHOTO_PRESETS[0].url,
         videoTitle: effectiveTitle,
         videoUrl: studioTab === 'video' ? videoUrl : VIDEO_PRESETS[0].url,
+        videoBlob: studioTab === 'video' ? videoBlob : null,
         location: `${location}, Kepri`,
         caption: narrative.trim() || undefined,
         smessagingHandle: resolvedHandle,
@@ -437,6 +493,12 @@ export function SliveStudioModal({
       });
       sliveDataService.clearStudioDraft();
       setSavedDraftAvailable(null);
+      setTitle('');
+      setNarrative('');
+      setProductName('');
+      setVideoBlob(null);
+      setVideoFileSize(null);
+      setStep('media');
       onClose();
     } finally {
       setPublishing(false);
@@ -700,10 +762,21 @@ export function SliveStudioModal({
                     <input
                       ref={videoInputRef}
                       type="file"
-                      accept="video/*"
+                      accept="video/*,video/mp4,video/quicktime,video/webm"
                       onChange={handleVideoFileChange}
                       className="hidden"
                     />
+
+                    {videoFileSize && (
+                      <div className="rounded-xl bg-[#10B981]/10 border border-[#10B981]/30 px-3 py-2 flex items-center justify-between gap-2 text-[11px]">
+                        <span className="text-[#10B981] font-semibold truncate">
+                          {videoSourceName}
+                        </span>
+                        <span className="text-slate-300 tabular-nums shrink-0">
+                          {videoFileSize} · IndexedDB Ready
+                        </span>
+                      </div>
+                    )}
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <button
@@ -765,6 +838,8 @@ export function SliveStudioModal({
                             type="button"
                             onClick={() => {
                               stopCameraStream();
+                              setVideoBlob(null);
+                              setVideoFileSize(null);
                               setVideoUrl(preset.url);
                               setCoverImage(preset.cover);
                               setVideoSourceName(preset.label);

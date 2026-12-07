@@ -86,6 +86,7 @@ export interface ShortVideoItem {
   shares: number;
   posterImage: string;
   videoUrl: string;
+  idbVideoKey?: string;
   pinnedProductId: string;
   initialComments: VideoComment[];
   createdByUserId?: string;
@@ -130,6 +131,7 @@ export interface SliveUser {
   following: number;
   followers: number;
   totalLikes: number;
+  smessagingHandle?: string;
   provider: 'whatsapp_email' | 'google';
 }
 
@@ -148,6 +150,7 @@ export interface NewProductVideoInput {
   imageUrl: string;
   videoTitle?: string;
   videoUrl?: string;
+  videoBlob?: Blob | null;
   location?: string;
   caption?: string;
   shippingScope?: string;

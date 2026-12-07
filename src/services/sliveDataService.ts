@@ -21,6 +21,11 @@ import type {
   UserRole,
   VideoComment,
 } from '../types/slive';
+import {
+  clearAllVideoBlobs,
+  getVideoBlobUrl,
+  saveVideoBlob,
+} from './videoBlobStorage';
 
 // Firestore collections dedicated to SLive
 export const SLIVE_COLLECTIONS = {
@@ -32,6 +37,7 @@ export const SLIVE_COLLECTIONS = {
 
 const STORAGE_KEYS = {
   user: 'slive_user_v1',
+  registeredUsers: 'slive_registered_users_v1',
   customProducts: 'slive_custom_products_v1',
   customVideos: 'slive_custom_videos_v1',
   customLiveStreams: 'slive_custom_live_v1',
@@ -59,6 +65,24 @@ export function isFirebaseConfigured(): boolean {
   );
 }
 
+function withTimeout<T>(promise: Promise<T>, ms = 2500): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      reject(new Error('Firebase operation timed out'));
+    }, ms);
+    promise.then(
+      (val) => {
+        window.clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        window.clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
 async function getFirebaseRuntime(): Promise<FirebaseRuntime | null> {
   if (cachedFirebase !== undefined) return cachedFirebase;
   if (!isFirebaseConfigured()) {
@@ -67,11 +91,14 @@ async function getFirebaseRuntime(): Promise<FirebaseRuntime | null> {
   }
 
   try {
-    const [appMod, authMod, firestoreMod] = await Promise.all([
-      import('firebase/app'),
-      import('firebase/auth'),
-      import('firebase/firestore'),
-    ]);
+    const [appMod, authMod, firestoreMod] = await withTimeout(
+      Promise.all([
+        import('firebase/app'),
+        import('firebase/auth'),
+        import('firebase/firestore'),
+      ]),
+      2500
+    );
     const config = {
       apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
       authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
@@ -105,7 +132,7 @@ function writeJson<T>(key: string, value: T): void {
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
   } catch {
-    // Ignore storage quota/sandbox issues
+    // Gracefully ignore QuotaExceededError or sandbox storage restrictions
   }
 }
 
@@ -116,6 +143,48 @@ function normalizeHandle(raw: string): string {
     .replace(/^@+/, '')
     .replace(/[^a-z0-9._]/g, '');
   return `@${cleaned || 'umkm_kepri'}`;
+}
+
+function normalizeSmessagingHandle(raw?: string, fallbackName?: string): string | undefined {
+  const source = raw?.trim() || fallbackName?.trim() || '';
+  if (!source) return undefined;
+  const cleaned = source
+    .toLowerCase()
+    .replace(/^@+/, '')
+    .replace(/\s+/g, '.')
+    .replace(/[^a-z0-9._-]/g, '');
+  return cleaned || undefined;
+}
+
+function saveLocalRegisteredUser(user: SliveUser): void {
+  const existing = readJson<SliveUser[]>(STORAGE_KEYS.registeredUsers, []);
+  const filtered = existing.filter(
+    (u) =>
+      u.id !== user.id &&
+      u.contact.trim().toLowerCase() !== user.contact.trim().toLowerCase()
+  );
+  writeJson(STORAGE_KEYS.registeredUsers, [user, ...filtered].slice(0, 20));
+}
+
+function findLocalRegisteredUser(contact: string): SliveUser | null {
+  const target = contact.trim().toLowerCase();
+  if (!target) return null;
+  const list = readJson<SliveUser[]>(STORAGE_KEYS.registeredUsers, []);
+  return (
+    list.find(
+      (u) =>
+        u.contact.trim().toLowerCase() === target ||
+        u.username.replace(/^@+/, '').toLowerCase() === target.replace(/^@+/, '')
+    ) ?? null
+  );
+}
+
+function sanitizeImageForLocalStorage(imageUrl: string): string {
+  // Never store giant base64 strings (>120KB) or transient blob URLs in localStorage
+  if (!imageUrl) return '/products/1.jpg';
+  if (imageUrl.startsWith('blob:')) return '/products/1.jpg';
+  if (imageUrl.startsWith('data:') && imageUrl.length > 120_000) return '/products/1.jpg';
+  return imageUrl;
 }
 
 export const sliveDataService = {
@@ -132,41 +201,62 @@ export const sliveDataService = {
     contact: string;
     password: string;
   }): Promise<SliveUser> {
+    const cleanedContact = input.contact.trim() || 'umkm.kepri@slive.id';
+    const previouslyRegistered = findLocalRegisteredUser(cleanedContact);
+
     const fb = await getFirebaseRuntime();
-    if (fb && input.contact.includes('@')) {
+    if (fb && cleanedContact.includes('@')) {
       try {
-        const cred = await fb.authMod.signInWithEmailAndPassword(
-          fb.auth,
-          input.contact,
-          input.password
+        const cred = await withTimeout(
+          fb.authMod.signInWithEmailAndPassword(fb.auth, cleanedContact, input.password || 'slive123'),
+          2500
         );
+        const handleBase =
+          previouslyRegistered?.smessagingHandle ||
+          normalizeSmessagingHandle(cred.user.displayName || cleanedContact.split('@')[0]);
         const cloudUser: SliveUser = {
           id: cred.user.uid,
-          name: cred.user.displayName || input.contact.split('@')[0],
-          username: normalizeHandle(input.contact.split('@')[0]),
-          contact: input.contact,
-          role: 'seller',
+          name:
+            previouslyRegistered?.name ||
+            cred.user.displayName ||
+            cleanedContact.split('@')[0],
+          username:
+            previouslyRegistered?.username || normalizeHandle(cleanedContact.split('@')[0]),
+          contact: cleanedContact,
+          role: previouslyRegistered?.role || 'seller',
           avatar: cred.user.photoURL || VINANA_AVATAR,
-          city: 'Tanjungpinang, Kepri',
+          city: previouslyRegistered?.city || 'Tanjungpinang, Kepri',
           verified: true,
-          following: 128,
-          followers: 1420,
-          totalLikes: 8450,
+          following: previouslyRegistered?.following ?? 128,
+          followers: previouslyRegistered?.followers ?? 1420,
+          totalLikes: previouslyRegistered?.totalLikes ?? 8450,
+          smessagingHandle: handleBase,
           provider: 'whatsapp_email',
         };
-        await fb.firestoreMod.setDoc(
-          fb.firestoreMod.doc(fb.db, SLIVE_COLLECTIONS.users, cloudUser.id),
-          cloudUser,
-          { merge: true }
-        );
+        try {
+          await withTimeout(
+            fb.firestoreMod.setDoc(
+              fb.firestoreMod.doc(fb.db, SLIVE_COLLECTIONS.users, cloudUser.id),
+              cloudUser,
+              { merge: true }
+            ),
+            2000
+          );
+        } catch {
+          // Ignore Firestore sync failure when offline/unconfigured
+        }
         writeJson(STORAGE_KEYS.user, cloudUser);
         return cloudUser;
       } catch {
-        // Fallback to local session if cloud sign-in fails or is unprovisioned
+        // Fallback smoothly to local session so login never blocks
       }
     }
 
-    const cleanedContact = input.contact.trim() || 'umkm.kepri@slive.id';
+    if (previouslyRegistered) {
+      writeJson(STORAGE_KEYS.user, previouslyRegistered);
+      return previouslyRegistered;
+    }
+
     const baseName = cleanedContact.includes('@')
       ? cleanedContact.split('@')[0]
       : 'Pelaku UMKM Kepri';
@@ -183,8 +273,10 @@ export const sliveDataService = {
       following: 128,
       followers: 1420,
       totalLikes: 8450,
+      smessagingHandle: normalizeSmessagingHandle(baseName),
       provider: 'whatsapp_email',
     };
+    saveLocalRegisteredUser(localUser);
     writeJson(STORAGE_KEYS.user, localUser);
     return localUser;
   },
@@ -194,7 +286,7 @@ export const sliveDataService = {
     if (fb) {
       try {
         const provider = new fb.authMod.GoogleAuthProvider();
-        const cred = await fb.authMod.signInWithPopup(fb.auth, provider);
+        const cred = await withTimeout(fb.authMod.signInWithPopup(fb.auth, provider), 2500);
         const cloudUser: SliveUser = {
           id: cred.user.uid,
           name: cred.user.displayName || 'Pengguna SLive',
@@ -207,22 +299,33 @@ export const sliveDataService = {
           following: 96,
           followers: role === 'seller' ? 1840 : 42,
           totalLikes: role === 'seller' ? 9120 : 320,
+          smessagingHandle: normalizeSmessagingHandle(
+            cred.user.displayName || cred.user.email?.split('@')[0]
+          ),
           provider: 'google',
         };
-        await fb.firestoreMod.setDoc(
-          fb.firestoreMod.doc(fb.db, SLIVE_COLLECTIONS.users, cloudUser.id),
-          cloudUser,
-          { merge: true }
-        );
+        try {
+          await withTimeout(
+            fb.firestoreMod.setDoc(
+              fb.firestoreMod.doc(fb.db, SLIVE_COLLECTIONS.users, cloudUser.id),
+              cloudUser,
+              { merge: true }
+            ),
+            2000
+          );
+        } catch {
+          // Ignore Firestore failure
+        }
+        saveLocalRegisteredUser(cloudUser);
         writeJson(STORAGE_KEYS.user, cloudUser);
         return cloudUser;
       } catch {
-        // Fallback smoothly when popup blocked or env unconfigured
+        // Fallback smoothly when popup blocked, timed out, or env unconfigured
       }
     }
 
     const demoGoogleUser: SliveUser = {
-      id: 'google-umkm-pilot',
+      id: `google-${role}-pilot`,
       name: role === 'seller' ? 'Ibu Lisma Martina (VINANA Chips)' : 'Pembeli SLive Kepri',
       username: role === 'seller' ? '@vinanachips.tpi' : '@pembeli_kepri',
       contact: role === 'seller' ? 'vinana.chips@gmail.com' : 'pembeli.kepri@gmail.com',
@@ -233,8 +336,10 @@ export const sliveDataService = {
       following: role === 'seller' ? 142 : 38,
       followers: role === 'seller' ? 2680 : 19,
       totalLikes: role === 'seller' ? 12450 : 185,
+      smessagingHandle: role === 'seller' ? 'vinanachips.tpi' : 'pembeli.kepri',
       provider: 'google',
     };
+    saveLocalRegisteredUser(demoGoogleUser);
     writeJson(STORAGE_KEYS.user, demoGoogleUser);
     return demoGoogleUser;
   },
@@ -246,54 +351,68 @@ export const sliveDataService = {
     password: string;
     city: string;
     role: UserRole;
+    smessagingHandle?: string;
   }): Promise<SliveUser> {
+    const displayName = input.name.trim() || 'Pengguna Baru SLive';
+    const cleanedContact = input.contact.trim() || 'user.kepri@slive.id';
+    const cleanedHandle = normalizeSmessagingHandle(
+      input.smessagingHandle,
+      input.username || displayName
+    );
+    const baseUserPayload: Omit<SliveUser, 'id'> = {
+      name: displayName,
+      username: normalizeHandle(input.username || input.smessagingHandle || displayName),
+      contact: cleanedContact,
+      role: input.role,
+      avatar: VINANA_AVATAR,
+      city: input.city || 'Tanjungpinang, Kepri',
+      verified: input.role === 'seller',
+      following: 12,
+      followers: input.role === 'seller' ? 105 : 8,
+      totalLikes: input.role === 'seller' ? 420 : 25,
+      smessagingHandle: cleanedHandle,
+      provider: 'whatsapp_email',
+    };
+
     const fb = await getFirebaseRuntime();
-    if (fb && input.contact.includes('@')) {
+    if (fb && cleanedContact.includes('@')) {
       try {
-        const cred = await fb.authMod.createUserWithEmailAndPassword(
-          fb.auth,
-          input.contact,
-          input.password
+        const safePass =
+          input.password && input.password.length >= 6
+            ? input.password
+            : `${input.password || 'slive'}123456`.slice(0, 12);
+        const cred = await withTimeout(
+          fb.authMod.createUserWithEmailAndPassword(fb.auth, cleanedContact, safePass),
+          2500
         );
         const cloudUser: SliveUser = {
           id: cred.user.uid,
-          name: input.name.trim(),
-          username: normalizeHandle(input.username || input.name),
-          contact: input.contact.trim(),
-          role: input.role,
-          avatar: VINANA_AVATAR,
-          city: input.city,
-          verified: input.role === 'seller',
-          following: 12,
-          followers: input.role === 'seller' ? 105 : 8,
-          totalLikes: input.role === 'seller' ? 420 : 25,
-          provider: 'whatsapp_email',
+          ...baseUserPayload,
         };
-        await fb.firestoreMod.setDoc(
-          fb.firestoreMod.doc(fb.db, SLIVE_COLLECTIONS.users, cloudUser.id),
-          cloudUser
-        );
+        try {
+          await withTimeout(
+            fb.firestoreMod.setDoc(
+              fb.firestoreMod.doc(fb.db, SLIVE_COLLECTIONS.users, cloudUser.id),
+              cloudUser
+            ),
+            2000
+          );
+        } catch {
+          // Ignore Firestore rules/network failure
+        }
+        saveLocalRegisteredUser(cloudUser);
         writeJson(STORAGE_KEYS.user, cloudUser);
         return cloudUser;
       } catch {
-        // Fallback to localStorage registration
+        // Never block registration on Firebase config/auth/network errors -> auto fallback to localStorage
       }
     }
 
     const localUser: SliveUser = {
       id: `user-${Date.now()}`,
-      name: input.name.trim(),
-      username: normalizeHandle(input.username || input.name),
-      contact: input.contact.trim(),
-      role: input.role,
-      avatar: VINANA_AVATAR,
-      city: input.city,
-      verified: input.role === 'seller',
-      following: 12,
-      followers: input.role === 'seller' ? 105 : 8,
-      totalLikes: input.role === 'seller' ? 420 : 25,
-      provider: 'whatsapp_email',
+      ...baseUserPayload,
     };
+    saveLocalRegisteredUser(localUser);
     writeJson(STORAGE_KEYS.user, localUser);
     return localUser;
   },
@@ -302,7 +421,7 @@ export const sliveDataService = {
     const fb = await getFirebaseRuntime();
     if (fb) {
       try {
-        await fb.authMod.signOut(fb.auth);
+        await withTimeout(fb.authMod.signOut(fb.auth), 1500);
       } catch {
         // Ignore signOut failures
       }
@@ -316,9 +435,13 @@ export const sliveDataService = {
 
   async deleteUserAccountAndData(): Promise<void> {
     await this.logoutUser();
+    await clearAllVideoBlobs();
     try {
+      window.localStorage.removeItem(STORAGE_KEYS.registeredUsers);
       window.localStorage.removeItem(STORAGE_KEYS.customProducts);
       window.localStorage.removeItem(STORAGE_KEYS.customVideos);
+      window.localStorage.removeItem(STORAGE_KEYS.customLiveStreams);
+      window.localStorage.removeItem(STORAGE_KEYS.studioDraft);
       window.localStorage.removeItem(STORAGE_KEYS.likedIds);
       window.localStorage.removeItem(STORAGE_KEYS.savedIds);
       window.localStorage.removeItem(STORAGE_KEYS.commentsMap);
@@ -338,12 +461,15 @@ export const sliveDataService = {
     const fb = await getFirebaseRuntime();
     if (fb) {
       try {
-        const snap = await fb.firestoreMod.getDocs(
-          fb.firestoreMod.collection(fb.db, SLIVE_COLLECTIONS.products)
+        const snap = await withTimeout(
+          fb.firestoreMod.getDocs(fb.firestoreMod.collection(fb.db, SLIVE_COLLECTIONS.products)),
+          2500
         );
         const cloudProducts = snap.docs.map((d) => ({ ...(d.data() as UmkmProduct), id: d.id }));
         if (cloudProducts.length > 0) {
-          return [...cloudProducts, ...UMKM_PRODUCTS];
+          return [...localCustom, ...cloudProducts, ...UMKM_PRODUCTS].filter(
+            (item, idx, arr) => arr.findIndex((p) => p.id === item.id) === idx
+          );
         }
       } catch {
         // Fallback to local
@@ -354,26 +480,48 @@ export const sliveDataService = {
 
   getVideosSync(): ShortVideoItem[] {
     const custom = readJson<ShortVideoItem[]>(STORAGE_KEYS.customVideos, []);
-    return [...custom, ...SHORT_VIDEOS];
+    const hydratedSync = custom.map((v) => ({
+      ...v,
+      videoUrl: v.videoUrl || '/videos/vid-vinana.mp4',
+    }));
+    return [...hydratedSync, ...SHORT_VIDEOS];
   },
 
   async loadVideos(): Promise<ShortVideoItem[]> {
     const localCustom = readJson<ShortVideoItem[]>(STORAGE_KEYS.customVideos, []);
+    const hydratedLocal = await Promise.all(
+      localCustom.map(async (v) => {
+        if (v.idbVideoKey) {
+          const blobUrl = await getVideoBlobUrl(v.idbVideoKey);
+          if (blobUrl) {
+            return { ...v, videoUrl: blobUrl };
+          }
+        }
+        return {
+          ...v,
+          videoUrl: v.videoUrl || '/videos/vid-vinana.mp4',
+        };
+      })
+    );
+
     const fb = await getFirebaseRuntime();
     if (fb) {
       try {
-        const snap = await fb.firestoreMod.getDocs(
-          fb.firestoreMod.collection(fb.db, SLIVE_COLLECTIONS.videos)
+        const snap = await withTimeout(
+          fb.firestoreMod.getDocs(fb.firestoreMod.collection(fb.db, SLIVE_COLLECTIONS.videos)),
+          2500
         );
         const cloudVideos = snap.docs.map((d) => ({ ...(d.data() as ShortVideoItem), id: d.id }));
         if (cloudVideos.length > 0) {
-          return [...cloudVideos, ...SHORT_VIDEOS];
+          return [...hydratedLocal, ...cloudVideos, ...SHORT_VIDEOS].filter(
+            (item, idx, arr) => arr.findIndex((v) => v.id === item.id) === idx
+          );
         }
       } catch {
         // Fallback to local
       }
     }
-    return [...localCustom, ...SHORT_VIDEOS];
+    return [...hydratedLocal, ...SHORT_VIDEOS];
   },
 
   async addProductAndVideo(
@@ -381,11 +529,22 @@ export const sliveDataService = {
     user: SliveUser | null
   ): Promise<{ product: UmkmProduct | null; video: ShortVideoItem }> {
     const idSuffix = Date.now().toString(36);
+    const videoId = `vid-user-${idSuffix}`;
     const storeName = user?.name || 'UMKM Mitra SLive Kepri';
     const location = input.location?.trim() || user?.city || 'Tanjungpinang, Kepri';
-    const image = input.imageUrl.trim() || '/products/1.jpg';
-    const videoUrl = input.videoUrl?.trim() || '/videos/vid-vinana.mp4';
+    const rawImage = input.imageUrl.trim() || '/products/1.jpg';
+    const storageSafeImage = sanitizeImageForLocalStorage(rawImage);
     const shipping = input.shippingScope?.trim() || 'Kepri · Nasional · Batam–Singapura';
+
+    // Persist large real uploaded video File/Blob in IndexedDB (never in localStorage!)
+    let idbSaved = false;
+    let liveVideoUrl = input.videoUrl?.trim() || '/videos/vid-vinana.mp4';
+    if (input.videoBlob) {
+      idbSaved = await saveVideoBlob(videoId, input.videoBlob);
+      if (!liveVideoUrl.startsWith('blob:')) {
+        liveVideoUrl = URL.createObjectURL(input.videoBlob);
+      }
+    }
 
     const existingAll = this.getProductsSync();
     const linkedExisting = input.linkedProductId
@@ -393,9 +552,14 @@ export const sliveDataService = {
       : undefined;
 
     let createdProduct: UmkmProduct | null = null;
-    let targetProductId = linkedExisting?.id ?? `prod-user-${idSuffix}`;
+    const targetProductId = linkedExisting?.id ?? `prod-user-${idSuffix}`;
 
     if (!linkedExisting) {
+      const resolvedHandle =
+        input.smessagingHandle?.trim().replace(/^@+/, '') ||
+        user?.smessagingHandle ||
+        undefined;
+
       createdProduct = {
         id: targetProductId,
         name: input.name.trim(),
@@ -417,7 +581,7 @@ export const sliveDataService = {
         rating: '5.0',
         stock: Math.max(1, Math.round(input.stock)),
         weight: '250g',
-        image,
+        image: rawImage,
         description:
           input.caption?.trim() ||
           `Produk unggulan ${input.name.trim()} oleh ${storeName} (${location}). Pesan langsung melalui SMessaging.`,
@@ -425,14 +589,19 @@ export const sliveDataService = {
           input.caption?.trim() ||
           `Featured product ${input.name.trim()} by ${storeName} (${location}). Order directly via SMessaging.`,
         smessagingUrl: SMESSAGING_URL,
-        smessagingHandle: input.smessagingHandle?.trim().replace(/^@+/, '') || undefined,
+        smessagingHandle: resolvedHandle,
         createdByUserId: user?.id,
       };
     }
 
-    const displayTitle = input.videoTitle?.trim() || input.name.trim() || linkedExisting?.name || 'Tayangan UMKM Kepri';
+    const displayTitle =
+      input.videoTitle?.trim() ||
+      input.name.trim() ||
+      linkedExisting?.name ||
+      'Tayangan UMKM Kepri';
+
     const newVideo: ShortVideoItem = {
-      id: `vid-user-${idSuffix}`,
+      id: videoId,
       creatorName: user?.name || linkedExisting?.ownerName || storeName,
       creatorHandle: user?.username || '@umkm_kepri',
       storeName: linkedExisting?.storeName || storeName,
@@ -452,8 +621,9 @@ export const sliveDataService = {
       likes: 1,
       commentsCount: 0,
       shares: 0,
-      posterImage: image || linkedExisting?.image || '/products/1.jpg',
-      videoUrl,
+      posterImage: rawImage || linkedExisting?.image || '/products/1.jpg',
+      videoUrl: liveVideoUrl,
+      idbVideoKey: idbSaved ? videoId : undefined,
       pinnedProductId: targetProductId,
       initialComments: [],
       createdByUserId: user?.id,
@@ -461,27 +631,43 @@ export const sliveDataService = {
 
     if (createdProduct) {
       const prevProducts = readJson<UmkmProduct[]>(STORAGE_KEYS.customProducts, []);
-      writeJson(STORAGE_KEYS.customProducts, [createdProduct, ...prevProducts]);
+      const productForStorage: UmkmProduct = {
+        ...createdProduct,
+        image: storageSafeImage,
+      };
+      writeJson(STORAGE_KEYS.customProducts, [productForStorage, ...prevProducts]);
     }
 
+    // Store lightweight video metadata in localStorage (no huge blobs or transient blob URLs)
     const prevVideos = readJson<ShortVideoItem[]>(STORAGE_KEYS.customVideos, []);
-    writeJson(STORAGE_KEYS.customVideos, [newVideo, ...prevVideos]);
+    const videoForStorage: ShortVideoItem = {
+      ...newVideo,
+      posterImage: storageSafeImage,
+      videoUrl: idbSaved || liveVideoUrl.startsWith('blob:') ? '' : liveVideoUrl,
+    };
+    writeJson(STORAGE_KEYS.customVideos, [videoForStorage, ...prevVideos]);
 
     const fb = await getFirebaseRuntime();
     if (fb) {
       try {
         if (createdProduct) {
-          await fb.firestoreMod.setDoc(
-            fb.firestoreMod.doc(fb.db, SLIVE_COLLECTIONS.products, createdProduct.id),
-            createdProduct
+          await withTimeout(
+            fb.firestoreMod.setDoc(
+              fb.firestoreMod.doc(fb.db, SLIVE_COLLECTIONS.products, createdProduct.id),
+              { ...createdProduct, image: storageSafeImage }
+            ),
+            2000
           );
         }
-        await fb.firestoreMod.setDoc(
-          fb.firestoreMod.doc(fb.db, SLIVE_COLLECTIONS.videos, newVideo.id),
-          newVideo
+        await withTimeout(
+          fb.firestoreMod.setDoc(
+            fb.firestoreMod.doc(fb.db, SLIVE_COLLECTIONS.videos, newVideo.id),
+            videoForStorage
+          ),
+          2000
         );
       } catch {
-        // Already persisted in localStorage
+        // Already persisted locally & in IndexedDB
       }
     }
 
@@ -542,7 +728,13 @@ export const sliveDataService = {
   },
 
   saveStudioDraft(draft: SliveStudioDraft): void {
-    writeJson(STORAGE_KEYS.studioDraft, draft);
+    const safeDraft: SliveStudioDraft = {
+      ...draft,
+      coverImage: sanitizeImageForLocalStorage(draft.coverImage),
+      extraPhotos: draft.extraPhotos.map(sanitizeImageForLocalStorage),
+      videoUrl: draft.videoUrl.startsWith('blob:') ? '/videos/vid-vinana.mp4' : draft.videoUrl,
+    };
+    writeJson(STORAGE_KEYS.studioDraft, safeDraft);
   },
 
   clearStudioDraft(): void {
@@ -579,7 +771,11 @@ export const sliveDataService = {
     return merged;
   },
 
-  async saveVideoComment(videoId: string, comment: VideoComment, nextList: VideoComment[]): Promise<void> {
+  async saveVideoComment(
+    videoId: string,
+    comment: VideoComment,
+    nextList: VideoComment[]
+  ): Promise<void> {
     const current = readJson<Record<string, VideoComment[]>>(STORAGE_KEYS.commentsMap, {});
     current[videoId] = nextList;
     writeJson(STORAGE_KEYS.commentsMap, current);
@@ -587,12 +783,12 @@ export const sliveDataService = {
     const fb = await getFirebaseRuntime();
     if (fb) {
       try {
-        await fb.firestoreMod.addDoc(
-          fb.firestoreMod.collection(fb.db, SLIVE_COLLECTIONS.comments),
-          {
+        await withTimeout(
+          fb.firestoreMod.addDoc(fb.firestoreMod.collection(fb.db, SLIVE_COLLECTIONS.comments), {
             videoId,
             ...comment,
-          }
+          }),
+          2000
         );
       } catch {
         // Persisted locally

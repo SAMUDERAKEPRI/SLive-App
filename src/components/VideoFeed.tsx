@@ -55,6 +55,8 @@ interface VideoFeedProps {
   dataSaverMode: boolean;
   defaultMuted: boolean;
   autoPlayVideos: boolean;
+  autoOpenVideoId?: string | null;
+  onClearAutoOpenVideo?: () => void;
   onToggleDataSaver: () => void;
   onToggleLike: (videoId: string) => void;
   onToggleSave: (videoId: string) => void;
@@ -73,6 +75,8 @@ export function VideoFeed({
   dataSaverMode,
   defaultMuted,
   autoPlayVideos,
+  autoOpenVideoId,
+  onClearAutoOpenVideo,
   onToggleDataSaver,
   onToggleLike,
   onToggleSave,
@@ -108,6 +112,25 @@ export function VideoFeed({
     });
     return entries;
   }, [videos]);
+
+  useEffect(() => {
+    if (!autoOpenVideoId) return;
+    const targetFeedIdx = feedEntries.findIndex(
+      (e) => e.kind === 'video' && e.video.id === autoOpenVideoId
+    );
+    const idxToFocus = targetFeedIdx >= 0 ? targetFeedIdx : 0;
+    setActiveIndex(idxToFocus);
+    if (scrollContainerRef.current && scrollContainerRef.current.clientHeight > 0) {
+      scrollContainerRef.current.scrollTo({
+        top: idxToFocus * scrollContainerRef.current.clientHeight,
+        behavior: 'auto',
+      });
+    }
+    if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
+      setTheaterOpen(true);
+    }
+    onClearAutoOpenVideo?.();
+  }, [autoOpenVideoId, feedEntries, onClearAutoOpenVideo]);
 
   const safeFeedIndex = Math.min(activeIndex, Math.max(0, feedEntries.length - 1));
   const currentEntry = feedEntries[safeFeedIndex];
