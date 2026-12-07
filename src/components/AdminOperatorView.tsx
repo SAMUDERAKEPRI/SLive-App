@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -168,7 +168,8 @@ export function AdminOperatorView({
   onExit,
 }: AdminOperatorViewProps) {
   const isAuthorizedAdmin = isAdminUser(currentUser);
-  const needsFirstRunSetup = !sliveDataService.isAdminPasswordConfigured();
+  const [cloudAdminActivated, setCloudAdminActivated] = useState(false);
+  const needsFirstRunSetup = !sliveDataService.isAdminPasswordConfigured() && !cloudAdminActivated;
 
   const [adminEmailInput, setAdminEmailInput] = useState(
     currentUser && isAdminEmail(currentUser.contact) ? ADMIN_EMAIL : ''
@@ -185,6 +186,29 @@ export function AdminOperatorView({
   const [auditLogs, setAuditLogs] = useState<OperatorAuditLogEntry[]>(() =>
     sliveDataService.getAuditLogs()
   );
+
+  useEffect(() => {
+    let active = true;
+    if (!isAuthorizedAdmin) {
+      void sliveDataService.hasCloudAdminProfile().then((exists) => {
+        if (active && exists) {
+          setCloudAdminActivated(true);
+        }
+      });
+      return () => {
+        active = false;
+      };
+    }
+
+    void sliveDataService.loadManagedAccounts().then((syncedAccounts) => {
+      if (!active) return;
+      setAccounts(syncedAccounts);
+      onAccountUpdated?.(syncedAccounts);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isAuthorizedAdmin]);
 
   // Tab 1 state
   const [approvalFilter, setApprovalFilter] = useState<ApprovalFilter>('all');
@@ -250,7 +274,8 @@ export function AdminOperatorView({
       });
       setAdminPasswordInput('');
       setAdminConfirmPassword('');
-      setAccounts(sliveDataService.getManagedAccounts());
+      const syncedAccounts = await sliveDataService.loadManagedAccounts();
+      setAccounts(syncedAccounts);
       refreshAuditLogs();
       onAdminLoginSuccess(adminUser);
     } catch (err) {

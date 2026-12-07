@@ -126,14 +126,18 @@ export default function App() {
   useEffect(() => {
     let active = true;
     void (async () => {
-      const [loadedProducts, loadedVideos] = await Promise.all([
+      const [loadedProducts, loadedVideos, syncedUser] = await Promise.all([
         sliveDataService.loadProducts(),
         sliveDataService.loadVideos(),
+        sliveDataService.syncCurrentUserFromCloud(),
       ]);
       if (!active) return;
       setProducts(loadedProducts);
       setVideos(loadedVideos);
       setCommentsByVideo(sliveDataService.getCommentsMap(loadedVideos));
+      if (syncedUser) {
+        setUser(syncedUser);
+      }
     })();
     void initializeAdMob();
     return () => {
