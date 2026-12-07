@@ -26,6 +26,7 @@ import type {
   NewProductVideoInput,
   NotificationPrefs,
   ProductVariant,
+  ProfileUpdateInput,
   ShortVideoItem,
   SliveUser,
   UmkmProduct,
@@ -302,6 +303,60 @@ export default function App() {
     setUser(null);
   };
 
+  const handleUpdateProfile = async (patch: ProfileUpdateInput) => {
+    if (!user) return;
+    const prevName = user.name;
+    const updatedUser = await sliveDataService.updateCurrentUserProfile(user, patch);
+    setUser(updatedUser);
+
+    // Real-time sync across active products, videos, and live streams authored by this user
+    setProducts((prev) =>
+      prev.map((p) =>
+        p.createdByUserId === user.id
+          ? {
+              ...p,
+              storeName: updatedUser.name,
+              ownerName: updatedUser.name,
+              storeAvatar: updatedUser.avatar,
+              storeLocation: updatedUser.city,
+              storeLocationEn: updatedUser.city,
+              smessagingHandle: updatedUser.smessagingHandle ?? p.smessagingHandle,
+              halalId: updatedUser.halalId ?? p.halalId,
+              pirtNumber: updatedUser.pirtNumber ?? p.pirtNumber,
+            }
+          : p
+      )
+    );
+    setVideos((prev) =>
+      prev.map((v) =>
+        v.createdByUserId === user.id
+          ? {
+              ...v,
+              creatorName: updatedUser.name,
+              creatorHandle: updatedUser.username,
+              storeName: updatedUser.name,
+              ownerName: updatedUser.name,
+              storeAvatar: updatedUser.avatar,
+              location: updatedUser.city,
+            }
+          : v
+      )
+    );
+    setLiveStreams((prev) =>
+      prev.map((l) =>
+        l.storeName === prevName || l.hostName === prevName
+          ? {
+              ...l,
+              hostName: updatedUser.name,
+              storeName: updatedUser.name,
+              storeAvatar: updatedUser.avatar,
+              location: updatedUser.city,
+            }
+          : l
+      )
+    );
+  };
+
   const handleBoostProducts = (productIds: string[]) => {
     if (productIds.length === 0) return;
     setBoostedProductIds((prev) => {
@@ -350,6 +405,7 @@ export default function App() {
       <AdminOperatorView
         lang={lang}
         currency={currency}
+        currentUser={user}
         videos={videos}
         liveStreams={liveStreams}
         products={prioritizedProducts}
@@ -360,6 +416,8 @@ export default function App() {
           const matched = updatedAccounts.find((a) => a.id === user.id);
           if (matched) setUser(matched);
         }}
+        onAdminLoginSuccess={(adminUser) => setUser(adminUser)}
+        onAdminLogout={handleLogout}
         onExit={handleExitAdminPanel}
       />
     );
@@ -495,6 +553,7 @@ export default function App() {
             onOpenStudio={() => setStudioOpen(true)}
             onBoostProducts={handleBoostProducts}
             onOpenLegalRoute={handleOpenLegalRoute}
+            onUpdateProfile={handleUpdateProfile}
             onOpenAdminPanel={handleOpenAdminPanel}
           />
         )}

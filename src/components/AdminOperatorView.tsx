@@ -9,6 +9,8 @@ import {
   FileCheck2,
   Film,
   Lock,
+  LogOut,
+  Mail,
   MapPin,
   MessageSquare,
   Radio,
@@ -17,12 +19,11 @@ import {
   ShieldCheck,
   ShoppingBag,
   Store,
-  Unlock,
   UserCheck,
   UserX,
   Users,
 } from 'lucide-react';
-import { OPERATOR_CONFIG, verifyOperatorPin } from '../config/operatorConfig';
+import { ADMIN_EMAIL, OPERATOR_CONFIG, isAdminEmail, isAdminUser } from '../config/operatorConfig';
 import { formatCurrency } from '../data/mockSliveData';
 import { sliveDataService } from '../services/sliveDataService';
 import type {
@@ -41,54 +42,45 @@ type OperatorTab = 'approval' | 'accounts' | 'moderation';
 type ApprovalFilter = 'all' | AccountApprovalStatus;
 type ContentFilter = 'all' | 'video' | 'live' | 'product';
 
-const OPERATOR_SESSION_KEY = 'slive_operator_unlocked_v1';
-
-function readOperatorUnlocked(): boolean {
-  try {
-    return window.sessionStorage.getItem(OPERATOR_SESSION_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-function writeOperatorUnlocked(unlocked: boolean): void {
-  try {
-    if (unlocked) {
-      window.sessionStorage.setItem(OPERATOR_SESSION_KEY, '1');
-    } else {
-      window.sessionStorage.removeItem(OPERATOR_SESSION_KEY);
-    }
-  } catch {
-    // Ignore restricted sessionStorage errors
-  }
-}
-
 interface AdminOperatorViewProps {
   lang: Language;
   currency: CurrencyCode;
+  currentUser: SliveUser | null;
   videos: ShortVideoItem[];
   liveStreams: LiveStreamItem[];
   products: UmkmProduct[];
   moderationState: ContentModerationState;
   onModerationChange: (next: ContentModerationState) => void;
   onAccountUpdated?: (accounts: SliveUser[]) => void;
+  onAdminLoginSuccess: (adminUser: SliveUser) => void;
+  onAdminLogout: () => void;
   onExit: () => void;
 }
 
 export function AdminOperatorView({
   lang,
   currency,
+  currentUser,
   videos,
   liveStreams,
   products,
   moderationState,
   onModerationChange,
   onAccountUpdated,
+  onAdminLoginSuccess,
+  onAdminLogout,
   onExit,
 }: AdminOperatorViewProps) {
-  const [unlocked, setUnlocked] = useState<boolean>(readOperatorUnlocked);
-  const [pinInput, setPinInput] = useState('');
-  const [pinError, setPinError] = useState<string | null>(null);
+  const isAuthorizedAdmin = isAdminUser(currentUser);
+  const needsFirstRunSetup = !sliveDataService.isAdminPasswordConfigured();
+
+  const [adminEmailInput, setAdminEmailInput] = useState(
+    currentUser && isAdminEmail(currentUser.contact) ? ADMIN_EMAIL : ''
+  );
+  const [adminPasswordInput, setAdminPasswordInput] = useState('');
+  const [adminConfirmPassword, setAdminConfirmPassword] = useState('');
+  const [authSubmitting, setAuthSubmitting] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<OperatorTab>('approval');
   const [accounts, setAccounts] = useState<SliveUser[]>(() =>
@@ -114,28 +106,48 @@ export function AdminOperatorView({
     setActionBanner(msg);
   };
 
-  const handleUnlockSubmit = (e: React.FormEvent) => {
+  const handleAdminLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (verifyOperatorPin(pinInput)) {
-      setUnlocked(true);
-      writeOperatorUnlocked(true);
-      setPinError(null);
-      setPinInput('');
+    setAuthError(null);
+    if (!isAdminEmail(adminEmailInput)) {
+      setAuthError(`Akses ditolak. Gunakan email resmi ${ADMIN_EMAIL}.`);
+      return;
+    }
+    if (adminPasswordInput.trim().length < 6) {
+      setAuthError('Kata sandi admin minimal 6 karakter.');
+      return;
+    }
+    if (needsFirstRunSetup && adminPasswordInput !== adminConfirmPassword) {
+      setAuthError('Konfirmasi kata sandi tidak cocok.');
+      return;
+    }
+
+    setAuthSubmitting(true);
+    try {
+      const adminUser = await sliveDataService.loginAdmin({
+        email: adminEmailInput,
+        password: adminPasswordInput,
+      });
+      setAdminPasswordInput('');
+      setAdminConfirmPassword('');
       setAccounts(sliveDataService.getManagedAccounts());
-    } else {
-      setPinError(
-        lang === 'en'
-          ? 'Invalid Operator PIN. Please check your credentials.'
-          : 'PIN Operator tidak valid. Periksa kembali kode akses resmi Anda.'
+      onAdminLoginSuccess(adminUser);
+    } catch (err) {
+      setAuthError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal masuk sebagai Administrator SLive.'
       );
+    } finally {
+      setAuthSubmitting(false);
     }
   };
 
-  const handleLockPanel = () => {
-    setUnlocked(false);
-    writeOperatorUnlocked(false);
-    setPinInput('');
-    setPinError(null);
+  const handleAdminSignOut = () => {
+    setAdminPasswordInput('');
+    setAdminConfirmPassword('');
+    setAuthError(null);
+    onAdminLogout();
   };
 
   const handleUpdateAccount = (
@@ -360,8 +372,8 @@ export function AdminOperatorView({
     );
   };
 
-  // --- PIN GATE ---
-  if (!unlocked) {
+  // --- DEDICATED ADMIN LOGIN GATE (/admin) ---
+  if (!isAuthorizedAdmin) {
     return (
       <div className="min-h-[100dvh] bg-[#0B0F17] text-[#F1F5F9] flex flex-col justify-center items-center px-4 py-8 overflow-y-auto overflow-x-hidden android-scroll">
         <div className="w-full max-w-md rounded-3xl bg-[#131924] border border-white/[0.08] p-6 sm:p-8 shadow-2xl">
@@ -380,60 +392,126 @@ export function AdminOperatorView({
           </div>
 
           <div className="w-14 h-14 rounded-2xl bg-[#10B981]/15 border border-[#10B981]/35 flex items-center justify-center text-[#10B981] mb-4">
-            <Lock className="w-7 h-7" />
+            <ShieldCheck className="w-7 h-7" />
           </div>
 
           <p className="text-xs font-semibold text-[#06B6D4] uppercase tracking-wider">
             {OPERATOR_CONFIG.organizationName}
           </p>
           <h1 className="mt-1 text-xl sm:text-2xl font-bold text-white tracking-tight">
-            Portal Operator & Admin SLive
+            {lang === 'en' ? 'SLive Admin Login' : 'Login Khusus Admin SLive'}
           </h1>
           <p className="mt-2 text-xs sm:text-sm text-slate-400 leading-relaxed">
-            Akses khusus operator untuk menyetujui pendaftar baru, memantau kepatuhan akun UMKM, serta moderasi tayangan sesuai standar PSE.
+            {needsFirstRunSetup
+              ? 'Aktivasi pertama akun administrator resmi (admin@smessaging.web.id). Tetapkan kata sandi admin untuk membuka panel persetujuan & moderasi.'
+              : 'Masuk menggunakan akun resmi administrator SLive (admin@smessaging.web.id) untuk mengelola persetujuan UMKM dan kepatuhan konten PSE.'}
           </p>
 
-          <form onSubmit={handleUnlockSubmit} className="mt-6 space-y-4">
+          <form onSubmit={(e) => void handleAdminLoginSubmit(e)} className="mt-6 space-y-4">
             <div>
               <label
-                htmlFor="operator-pin-input"
+                htmlFor="admin-email-input"
                 className="block text-xs font-semibold text-slate-300 mb-1.5"
               >
-                PIN Akses Operator
+                Email Admin Resmi
               </label>
-              <input
-                id="operator-pin-input"
-                type="password"
-                inputMode="numeric"
-                autoComplete="off"
-                value={pinInput}
-                onChange={(e) => {
-                  setPinInput(e.target.value);
-                  if (pinError) setPinError(null);
-                }}
-                placeholder="Masukkan 6 digit PIN Operator"
-                className="w-full min-h-[46px] px-4 rounded-xl bg-[#0B0F17] border border-white/15 focus:border-[#10B981] focus:outline-none text-sm text-white tracking-widest tabular-nums"
-                required
-              />
-              {pinError && (
-                <p className="mt-2 text-xs text-rose-400 font-medium">{pinError}</p>
-              )}
+              <div className="relative">
+                <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="admin-email-input"
+                  type="email"
+                  autoComplete="email"
+                  value={adminEmailInput}
+                  onChange={(e) => {
+                    setAdminEmailInput(e.target.value);
+                    if (authError) setAuthError(null);
+                  }}
+                  placeholder={ADMIN_EMAIL}
+                  className="w-full min-h-[46px] pl-10 pr-4 rounded-xl bg-[#0B0F17] border border-white/15 focus:border-[#10B981] focus:outline-none text-sm text-white"
+                  required
+                />
+              </div>
             </div>
+
+            <div>
+              <label
+                htmlFor="admin-password-input"
+                className="block text-xs font-semibold text-slate-300 mb-1.5"
+              >
+                {needsFirstRunSetup ? 'Buat Kata Sandi Admin (min. 6 karakter)' : 'Kata Sandi Admin'}
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="admin-password-input"
+                  type="password"
+                  minLength={6}
+                  autoComplete={needsFirstRunSetup ? 'new-password' : 'current-password'}
+                  value={adminPasswordInput}
+                  onChange={(e) => {
+                    setAdminPasswordInput(e.target.value);
+                    if (authError) setAuthError(null);
+                  }}
+                  placeholder="Minimal 6 karakter"
+                  className="w-full min-h-[46px] pl-10 pr-4 rounded-xl bg-[#0B0F17] border border-white/15 focus:border-[#10B981] focus:outline-none text-sm text-white"
+                  required
+                />
+              </div>
+            </div>
+
+            {needsFirstRunSetup && (
+              <div>
+                <label
+                  htmlFor="admin-password-confirm"
+                  className="block text-xs font-semibold text-slate-300 mb-1.5"
+                >
+                  Konfirmasi Kata Sandi Admin
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="admin-password-confirm"
+                    type="password"
+                    minLength={6}
+                    autoComplete="new-password"
+                    value={adminConfirmPassword}
+                    onChange={(e) => {
+                      setAdminConfirmPassword(e.target.value);
+                      if (authError) setAuthError(null);
+                    }}
+                    placeholder="Ulangi kata sandi admin"
+                    className="w-full min-h-[46px] pl-10 pr-4 rounded-xl bg-[#0B0F17] border border-white/15 focus:border-[#10B981] focus:outline-none text-sm text-white"
+                    required
+                  />
+                </div>
+              </div>
+            )}
+
+            {authError && (
+              <p className="text-xs text-rose-400 font-medium">{authError}</p>
+            )}
 
             <button
               type="submit"
-              className="w-full min-h-[46px] rounded-xl bg-[#10B981] hover:bg-emerald-400 text-[#051314] font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors"
+              disabled={authSubmitting}
+              className="w-full min-h-[46px] rounded-xl bg-[#10B981] hover:bg-emerald-400 disabled:opacity-60 text-[#051314] font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors"
             >
-              <Unlock className="w-4 h-4" />
-              <span>Masuk Panel Operator</span>
+              <ShieldCheck className="w-4 h-4" />
+              <span>
+                {authSubmitting
+                  ? 'Memverifikasi...'
+                  : needsFirstRunSetup
+                  ? 'Aktifkan & Masuk Panel Admin'
+                  : 'Masuk Panel Admin'}
+              </span>
             </button>
           </form>
 
-          <p className="mt-5 text-[11px] text-slate-500 text-center leading-relaxed">
-            Konfigurasi PIN Operator dapat diubah melalui variabel lingkungan{' '}
-            <code className="text-slate-300">VITE_OPERATOR_PIN</code> atau{' '}
-            <code className="text-slate-300">src/config/operatorConfig.ts</code>.
-          </p>
+          {currentUser && !isAdminEmail(currentUser.contact) && (
+            <p className="mt-4 text-[11px] text-amber-300 text-center">
+              Sesi aktif saat ini ({currentUser.contact}) bukan akun administrator.
+            </p>
+          )}
         </div>
       </div>
     );
@@ -462,18 +540,18 @@ export function AdminOperatorView({
                 </h1>
               </div>
               <p className="text-[11px] text-slate-400 truncate">
-                {OPERATOR_CONFIG.organizationName} · Kepatuhan PSE & Pilot 1.000 UMKM
+                {ADMIN_EMAIL} · {OPERATOR_CONFIG.organizationName}
               </p>
             </div>
           </div>
 
           <button
             type="button"
-            onClick={handleLockPanel}
+            onClick={handleAdminSignOut}
             className="min-h-[38px] px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 text-rose-300 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
           >
-            <Lock className="w-3.5 h-3.5" />
-            <span>Kunci Panel</span>
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Keluar Sesi Admin</span>
           </button>
         </div>
       </header>

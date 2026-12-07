@@ -4,7 +4,7 @@ export type CurrencyCode = 'IDR' | 'SGD' | 'MYR' | 'USD';
 
 export type MainTab = 'foryou' | 'live' | 'etalase' | 'settings';
 
-export type UserRole = 'buyer' | 'seller';
+export type UserRole = 'buyer' | 'seller' | 'admin';
 
 export type ProductCategory =
   | 'Semua'
@@ -134,12 +134,24 @@ export interface SliveUser {
   followers: number;
   totalLikes: number;
   smessagingHandle?: string;
+  bio?: string;
   approvalStatus?: AccountApprovalStatus;
   halalId?: string;
   pirtNumber?: string;
   moderationNote?: string;
   createdAt?: string;
   provider: 'whatsapp_email' | 'google';
+}
+
+export interface ProfileUpdateInput {
+  name: string;
+  username: string;
+  bio?: string;
+  city: string;
+  avatar: string;
+  halalId?: string;
+  pirtNumber?: string;
+  smessagingHandle?: string;
 }
 
 export interface ContentModerationState {

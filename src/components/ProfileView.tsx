@@ -1,19 +1,24 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ArrowLeft,
   BadgeCheck,
   BarChart3,
   Bookmark,
+  Camera,
   CheckCircle2,
+  FileCheck2,
   Heart,
   LogOut,
   MapPin,
+  Pencil,
   Plus,
+  ShieldCheck,
   ShoppingBag,
   Sparkles,
   Tv,
   X,
 } from 'lucide-react';
+import { isAdminUser } from '../config/operatorConfig';
 import { PRODUCT_CATEGORIES, formatCompactNumber, formatCurrency } from '../data/mockSliveData';
 import { CATEGORY_LABELS, UI_TEXT } from '../i18n/translations';
 import { showRewardVideoAd } from '../services/admobService';
@@ -22,6 +27,7 @@ import type {
   Language,
   NewProductVideoInput,
   ProductCategory,
+  ProfileUpdateInput,
   ShortVideoItem,
   SliveUser,
   UmkmProduct,
@@ -45,6 +51,58 @@ interface ProfileViewProps {
   onJumpToForYou: () => void;
   onAddProductVideo: (input: NewProductVideoInput) => Promise<void>;
   onBoostProducts?: (productIds: string[]) => void;
+  onUpdateProfile: (patch: ProfileUpdateInput) => Promise<void>;
+  onOpenAdminPanel?: () => void;
+}
+
+const KEPRI_CITIES = [
+  'Tanjungpinang, Kepri',
+  'Batam, Kepri',
+  'Bintan, Kepri',
+  'Karimun, Kepri',
+  'Lingga, Kepri',
+  'Natuna, Kepri',
+  'Anambas, Kepri',
+];
+
+async function compressAvatarFile(file: File): Promise<string> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('Pilih file gambar (JPG, PNG, atau WebP).');
+  }
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Gagal membaca file gambar.'));
+      el.src = objectUrl;
+    });
+
+    const maxSize = 256;
+    const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+    const width = Math.max(1, Math.round(img.width * scale));
+    const height = Math.max(1, Math.round(img.height * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas tidak tersedia di perangkat ini.');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, width, height);
+
+    let dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+    if (dataUrl.length > 80_000) {
+      dataUrl = canvas.toDataURL('image/jpeg', 0.6);
+    }
+    if (dataUrl.length > 115_000) {
+      dataUrl = canvas.toDataURL('image/jpeg', 0.45);
+    }
+    return dataUrl;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
 }
 
 const IMAGE_PRESETS = [
@@ -71,13 +129,30 @@ export function ProfileView({
   onJumpToForYou,
   onAddProductVideo,
   onBoostProducts,
+  onUpdateProfile,
+  onOpenAdminPanel,
 }: ProfileViewProps) {
   const [subTab, setSubTab] = useState<'saved' | 'liked' | 'products'>('products');
   const [showAddForm, setShowAddForm] = useState(false);
+  const [showEditForm, setShowEditForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
   const [successMsg, setSuccessMsg] = useState(false);
+  const [profileSavedMsg, setProfileSavedMsg] = useState(false);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
   const [loadingRewardedAd, setLoadingRewardedAd] = useState(false);
   const [boostSuccessMsg, setBoostSuccessMsg] = useState(false);
+
+  // Edit profile state
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
+  const [editName, setEditName] = useState(user.name);
+  const [editUsername, setEditUsername] = useState(user.username);
+  const [editBio, setEditBio] = useState(user.bio ?? '');
+  const [editCity, setEditCity] = useState(user.city);
+  const [editAvatar, setEditAvatar] = useState(user.avatar);
+  const [editHalalId, setEditHalalId] = useState(user.halalId ?? '');
+  const [editPirtNumber, setEditPirtNumber] = useState(user.pirtNumber ?? '');
+  const [editSmessagingHandle, setEditSmessagingHandle] = useState(user.smessagingHandle ?? '');
 
   const [name, setName] = useState('');
   const [category, setCategory] = useState<Exclude<ProductCategory, 'Semua'>>('Kuliner Kepri');
@@ -93,12 +168,66 @@ export function ProfileView({
   const t = UI_TEXT[lang];
   const pt = t.profile;
   const catLabels = CATEGORY_LABELS[lang];
+  const isAdmin = isAdminUser(user);
 
   const savedVideos = videos.filter((v) => savedIds[v.id]);
   const likedVideos = videos.filter((v) => likedIds[v.id]);
   const myProducts = products.filter(
     (p) => p.createdByUserId === user.id || (user.role === 'seller' && p.isPilotUmkm)
   );
+
+  const openEditProfile = () => {
+    setEditName(user.name);
+    setEditUsername(user.username);
+    setEditBio(user.bio ?? '');
+    setEditCity(user.city);
+    setEditAvatar(user.avatar);
+    setEditHalalId(user.halalId ?? '');
+    setEditPirtNumber(user.pirtNumber ?? '');
+    setEditSmessagingHandle(user.smessagingHandle ?? '');
+    setAvatarError(null);
+    setShowAddForm(false);
+    setShowEditForm((prev) => !prev);
+  };
+
+  const handleAvatarSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setAvatarError(null);
+    try {
+      const compressed = await compressAvatarFile(file);
+      setEditAvatar(compressed);
+    } catch (err) {
+      setAvatarError(
+        err instanceof Error ? err.message : 'Gagal memproses foto profil.'
+      );
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editName.trim()) return;
+    setSavingProfile(true);
+    try {
+      await onUpdateProfile({
+        name: editName.trim(),
+        username: editUsername.trim() || editName.trim(),
+        bio: editBio.trim(),
+        city: editCity,
+        avatar: editAvatar,
+        halalId: editHalalId.trim(),
+        pirtNumber: editPirtNumber.trim(),
+        smessagingHandle: editSmessagingHandle.trim(),
+      });
+      setShowEditForm(false);
+      setProfileSavedMsg(true);
+      window.setTimeout(() => setProfileSavedMsg(false), 3500);
+    } finally {
+      setSavingProfile(false);
+    }
+  };
 
   const handleSubmitForm = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -187,7 +316,7 @@ export function ProfileView({
                 {user.verified && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-teal-400/15 border border-teal-400/30 text-[11px] font-semibold text-teal-300 shrink-0">
                     <BadgeCheck className="w-3.5 h-3.5" />
-                    {t.badges.verifiedUmkm}
+                    {isAdmin ? 'Admin SLive' : t.badges.verifiedUmkm}
                   </span>
                 )}
               </div>
@@ -196,10 +325,43 @@ export function ProfileView({
                 <MapPin className="w-3.5 h-3.5 shrink-0" />
                 <span>{user.city}</span>
               </p>
+              {user.bio && (
+                <p className="mt-1.5 text-xs text-slate-300 leading-relaxed break-words">
+                  {user.bio}
+                </p>
+              )}
+              {(user.halalId || user.pirtNumber) && (
+                <p className="mt-1 inline-flex items-center gap-1 text-[11px] text-emerald-300">
+                  <FileCheck2 className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">
+                    {[user.halalId && `Halal ${user.halalId}`, user.pirtNumber && `P-IRT ${user.pirtNumber}`]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                </p>
+              )}
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {isAdmin && onOpenAdminPanel && (
+              <button
+                type="button"
+                onClick={onOpenAdminPanel}
+                className="min-h-[42px] px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#051314] text-xs font-bold inline-flex items-center gap-1.5 transition-colors shadow-sm"
+              >
+                <ShieldCheck className="w-4 h-4 shrink-0" />
+                <span>Masuk Panel Admin</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={openEditProfile}
+              className="min-h-[42px] px-3.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/10 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+            >
+              <Pencil className="w-3.5 h-3.5 text-teal-300 shrink-0" />
+              <span>{lang === 'en' ? 'Edit Profile' : 'Edit Profil'}</span>
+            </button>
             {onOpenStudio && (
               <button
                 type="button"
@@ -212,7 +374,10 @@ export function ProfileView({
             )}
             <button
               type="button"
-              onClick={() => setShowAddForm((prev) => !prev)}
+              onClick={() => {
+                setShowEditForm(false);
+                setShowAddForm((prev) => !prev);
+              }}
               className="min-h-[42px] px-3.5 rounded-xl bg-teal-400/15 border border-teal-400/40 hover:bg-teal-400/25 text-teal-300 text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
             >
               <Plus className="w-4 h-4 shrink-0" />
@@ -251,6 +416,214 @@ export function ProfileView({
           </div>
         </div>
       </div>
+
+      {profileSavedMsg && (
+        <div
+          role="status"
+          className="rounded-xl bg-emerald-500/15 border border-emerald-400/40 px-4 py-3 text-xs font-semibold text-emerald-300 flex items-center gap-2"
+        >
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>
+            {lang === 'en'
+              ? 'Profile & avatar updated across your account and showcase.'
+              : 'Profil dan foto akun berhasil diperbarui secara real-time.'}
+          </span>
+        </div>
+      )}
+
+      {/* Full Edit Profile & Avatar Upload Form */}
+      {showEditForm && (
+        <form
+          onSubmit={(e) => void handleSaveProfile(e)}
+          className="rounded-2xl bg-[#131924] border border-[#10B981]/40 p-5 space-y-4"
+        >
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/[0.08]">
+            <div>
+              <h3 className="text-sm sm:text-base font-bold text-white">
+                {lang === 'en' ? 'Edit Profile & Avatar' : 'Edit Profil & Foto Akun'}
+              </h3>
+              <p className="text-[11px] text-slate-400">
+                {lang === 'en'
+                  ? 'Upload a photo from your device (auto-compressed) and update store/creator details.'
+                  : 'Unggah foto langsung dari galeri (dikompres ringan otomatis) dan perbarui data toko/kreator.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowEditForm(false)}
+              className="text-slate-400 hover:text-white p-1"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Avatar Upload & Preview */}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-4 rounded-xl bg-[#0B0F17] border border-white/[0.08] p-3.5">
+            <SafeImage
+              src={editAvatar}
+              alt={editName || user.name}
+              fallbackLabel={editName || user.name}
+              fallbackVariant="avatar"
+              className="w-16 h-16 rounded-full object-cover object-top border-2 border-[#10B981]/70 shrink-0"
+            />
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={avatarInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => void handleAvatarSelected(e)}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => avatarInputRef.current?.click()}
+                  className="min-h-[38px] px-3.5 rounded-xl bg-[#10B981]/15 hover:bg-[#10B981]/25 border border-[#10B981]/40 text-[#10B981] text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <Camera className="w-3.5 h-3.5 shrink-0" />
+                  <span>{lang === 'en' ? 'Change Photo' : 'Ganti Foto Profil'}</span>
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-400">
+                {lang === 'en'
+                  ? 'Supports JPG, PNG, WebP. Auto-resized safely for local & cloud sync.'
+                  : 'Mendukung JPG, PNG, WebP dari HP/komputer. Otomatis dikompres aman untuk penyimpanan.'}
+              </p>
+              {avatarError && (
+                <p className="text-xs text-rose-400 font-medium">{avatarError}</p>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1">
+                {lang === 'en' ? 'Full Name / Store Name' : 'Nama Lengkap / Nama Toko'}
+              </label>
+              <input
+                type="text"
+                required
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                className="w-full min-h-[42px] rounded-xl bg-[#0B0F17] border border-white/10 px-3 text-sm text-white focus:outline-none focus:border-[#10B981]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1">
+                Username
+              </label>
+              <input
+                type="text"
+                value={editUsername}
+                onChange={(e) => setEditUsername(e.target.value)}
+                placeholder="@umkm_kepri"
+                className="w-full min-h-[42px] rounded-xl bg-[#0B0F17] border border-white/10 px-3 text-sm text-white focus:outline-none focus:border-[#10B981]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1">
+                {lang === 'en' ? 'Riau Islands City' : 'Kota di Kepulauan Riau'}
+              </label>
+              <select
+                value={editCity}
+                onChange={(e) => setEditCity(e.target.value)}
+                className="w-full min-h-[42px] rounded-xl bg-[#0B0F17] border border-white/10 px-3 text-sm text-white focus:outline-none focus:border-[#10B981]"
+              >
+                {!KEPRI_CITIES.includes(editCity) && editCity && (
+                  <option value={editCity}>{editCity}</option>
+                )}
+                {KEPRI_CITIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1">
+                Handle SMessaging
+              </label>
+              <input
+                type="text"
+                value={editSmessagingHandle}
+                onChange={(e) => setEditSmessagingHandle(e.target.value)}
+                placeholder="vinanachips.tpi"
+                className="w-full min-h-[42px] rounded-xl bg-[#0B0F17] border border-white/10 px-3 text-sm text-white focus:outline-none focus:border-[#10B981]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1">
+                {lang === 'en' ? 'Halal ID (MSME)' : 'Nomor Halal (Akun UMKM)'}
+              </label>
+              <input
+                type="text"
+                value={editHalalId}
+                onChange={(e) => setEditHalalId(e.target.value)}
+                placeholder="ID21110021064571224"
+                className="w-full min-h-[42px] rounded-xl bg-[#0B0F17] border border-white/10 px-3 text-xs text-white focus:outline-none focus:border-[#10B981]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1">
+                {lang === 'en' ? 'P-IRT Number (MSME)' : 'Nomor P-IRT (Akun UMKM)'}
+              </label>
+              <input
+                type="text"
+                value={editPirtNumber}
+                onChange={(e) => setEditPirtNumber(e.target.value)}
+                placeholder="2.14.21.72.01.0659-26"
+                className="w-full min-h-[42px] rounded-xl bg-[#0B0F17] border border-white/10 px-3 text-xs text-white focus:outline-none focus:border-[#10B981]"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1">
+              {lang === 'en' ? 'Short Bio' : 'Bio Singkat'}
+            </label>
+            <textarea
+              rows={2}
+              maxLength={160}
+              value={editBio}
+              onChange={(e) => setEditBio(e.target.value)}
+              placeholder={
+                lang === 'en'
+                  ? 'Tell buyers about your Kepri products or story...'
+                  : 'Ceritakan singkat usaha UMKM Kepri atau profil Anda...'
+              }
+              className="w-full rounded-xl bg-[#0B0F17] border border-white/10 p-3 text-xs sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-[#10B981]"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setShowEditForm(false)}
+              className="min-h-[42px] px-4 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] text-slate-200 text-xs font-semibold"
+            >
+              {lang === 'en' ? 'Cancel' : 'Batal'}
+            </button>
+            <button
+              type="submit"
+              disabled={savingProfile}
+              className="min-h-[42px] px-5 rounded-xl bg-[#10B981] hover:bg-emerald-400 disabled:opacity-60 text-[#051314] font-bold text-xs sm:text-sm transition-colors"
+            >
+              {savingProfile
+                ? lang === 'en'
+                  ? 'Saving...'
+                  : 'Menyimpan...'
+                : lang === 'en'
+                ? 'Save Changes'
+                : 'Simpan Perubahan'}
+            </button>
+          </div>
+        </form>
+      )}
 
       {successMsg && (
         <div

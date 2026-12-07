@@ -25,6 +25,7 @@ import {
   VolumeX,
   Wifi,
 } from 'lucide-react';
+import { isAdminUser } from '../config/operatorConfig';
 import { CURRENCIES, SAMUDERA_NEWS_URL, SMESSAGING_URL } from '../data/mockSliveData';
 import { UI_TEXT } from '../i18n/translations';
 import type {
@@ -33,6 +34,7 @@ import type {
   MainTab,
   NewProductVideoInput,
   NotificationPrefs,
+  ProfileUpdateInput,
   ShortVideoItem,
   SliveUser,
   UmkmProduct,
@@ -79,6 +81,7 @@ interface SettingsPageProps {
   onOpenStudio?: () => void;
   onBoostProducts?: (productIds: string[]) => void;
   onOpenLegalRoute: (route: '/privacy' | '/delete-account') => void;
+  onUpdateProfile: (patch: ProfileUpdateInput) => Promise<void>;
   onOpenAdminPanel?: () => void;
 }
 
@@ -110,6 +113,7 @@ export function SettingsPage({
   onOpenStudio,
   onBoostProducts,
   onOpenLegalRoute,
+  onUpdateProfile,
   onOpenAdminPanel,
 }: SettingsPageProps) {
   const [openFaq, setOpenFaq] = useState<number>(0);
@@ -202,6 +206,8 @@ export function SettingsPage({
           onJumpToForYou={() => onNavigateTab('foryou')}
           onAddProductVideo={onAddProductVideo}
           onBoostProducts={onBoostProducts}
+          onUpdateProfile={onUpdateProfile}
+          onOpenAdminPanel={isAdminUser(user) ? onOpenAdminPanel : undefined}
         />
       </section>
     );
@@ -467,6 +473,16 @@ export function SettingsPage({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {isAdminUser(user) && onOpenAdminPanel && (
+                <button
+                  type="button"
+                  onClick={onOpenAdminPanel}
+                  className="min-h-[42px] px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#051314] text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <ShieldCheck className="w-4 h-4 shrink-0" />
+                  <span>Masuk Panel Admin</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => onChangeSubPage('profile')}
@@ -1129,18 +1145,6 @@ export function SettingsPage({
           >
             /delete-account
           </button>
-          {onOpenAdminPanel && (
-            <>
-              <span aria-hidden="true">·</span>
-              <button
-                type="button"
-                onClick={onOpenAdminPanel}
-                className="hover:text-[#10B981] underline"
-              >
-                Portal Operator / Admin
-              </button>
-            </>
-          )}
         </div>
       </footer>
     </section>

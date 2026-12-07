@@ -8,6 +8,7 @@ import {
   UMKM_PRODUCTS,
   VINANA_AVATAR,
 } from '../data/mockSliveData';
+import { ADMIN_EMAIL, isAdminEmail } from '../config/operatorConfig';
 import type {
   AccountApprovalStatus,
   ContentModerationState,
@@ -16,6 +17,7 @@ import type {
   NewLiveStreamInput,
   NewProductVideoInput,
   NotificationPrefs,
+  ProfileUpdateInput,
   ShortVideoItem,
   SliveStudioDraft,
   SliveUser,
@@ -51,7 +53,13 @@ const STORAGE_KEYS = {
   notifPrefs: 'slive_notif_prefs_v1',
   accountOverrides: 'slive_account_overrides_v1',
   moderationState: 'slive_moderation_state_v1',
+  adminCredentialHash: 'slive_admin_cred_v1',
 } as const;
+
+type StoredAdminCredential = {
+  salt: string;
+  hash: string;
+};
 
 type AccountOverride = {
   approvalStatus: AccountApprovalStatus;
@@ -322,8 +330,77 @@ function sanitizeImageForLocalStorage(imageUrl: string): string {
   // Never store giant base64 strings (>120KB) or transient blob URLs in localStorage
   if (!imageUrl) return '/products/1.jpg';
   if (imageUrl.startsWith('blob:')) return '/products/1.jpg';
-  if (imageUrl.startsWith('data:') && imageUrl.length > 120_000) return '/products/1.jpg';
-  return imageUrl;
+  if (imageUrl.startsWith('data:')) {
+    if (!/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(imageUrl)) {
+      return '/products/1.jpg';
+    }
+    if (imageUrl.length > 120_000) return '/products/1.jpg';
+    return imageUrl;
+  }
+  if (imageUrl.startsWith('/') || /^https?:\/\//i.test(imageUrl)) {
+    return imageUrl;
+  }
+  return '/products/1.jpg';
+}
+
+function sanitizeAvatarForProfile(avatarUrl: string, fallback: string): string {
+  const trimmed = avatarUrl.trim();
+  if (!trimmed) return fallback;
+  if (trimmed.startsWith('data:')) {
+    if (
+      /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(trimmed) &&
+      trimmed.length <= 120_000
+    ) {
+      return trimmed;
+    }
+    return fallback;
+  }
+  if (trimmed.startsWith('/') || /^https?:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+  return fallback;
+}
+
+function bytesToHex(bytes: Uint8Array): string {
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+async function computeSaltedHash(password: string, salt: string): Promise<string> {
+  const payload = `${salt}:${password}`;
+  if (typeof window !== 'undefined' && window.crypto?.subtle) {
+    const encoded = new TextEncoder().encode(payload);
+    const digest = await window.crypto.subtle.digest('SHA-256', encoded);
+    return bytesToHex(new Uint8Array(digest));
+  }
+  // Fallback deterministic mixing if WebCrypto unavailable in plain HTTP dev
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < payload.length; i += 1) {
+    const ch = payload.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 0x01000193);
+    h2 = Math.imul(h2 ^ (ch + i), 0x85ebca6b);
+  }
+  return `${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+function generateSaltHex(): string {
+  if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
+    const buf = new Uint8Array(16);
+    window.crypto.getRandomValues(buf);
+    return bytesToHex(buf);
+  }
+  return `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`;
+}
+
+function constantTimeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
 }
 
 export const sliveDataService = {
@@ -331,10 +408,28 @@ export const sliveDataService = {
     return isFirebaseConfigured();
   },
 
+  isAdminPasswordConfigured(): boolean {
+    const envPass = (import.meta.env.VITE_ADMIN_PASSWORD as string | undefined)?.trim();
+    if (envPass) return true;
+    const savedCred = readJson<StoredAdminCredential | null>(
+      STORAGE_KEYS.adminCredentialHash,
+      null
+    );
+    return Boolean(savedCred?.hash && savedCred?.salt);
+  },
+
   // --- Auth & Profile ---
   getCurrentUser(): SliveUser | null {
     const raw = readJson<SliveUser | null>(STORAGE_KEYS.user, null);
     if (!raw) return null;
+    if (isAdminEmail(raw.contact)) {
+      return {
+        ...raw,
+        role: 'admin',
+        verified: true,
+        approvalStatus: 'approved',
+      };
+    }
     const overrides = readJson<Record<string, AccountOverride>>(STORAGE_KEYS.accountOverrides, {});
     const ov = overrides[raw.id];
     if (!ov) return raw;
@@ -346,11 +441,94 @@ export const sliveDataService = {
     };
   },
 
+  async loginAdmin(input: { email: string; password: string }): Promise<SliveUser> {
+    const cleanedEmail = input.email.trim().toLowerCase();
+    if (!isAdminEmail(cleanedEmail)) {
+      throw new Error(`Akses Panel Admin hanya diperuntukkan bagi ${ADMIN_EMAIL}.`);
+    }
+
+    const cleanedPassword = input.password.trim();
+    if (cleanedPassword.length < 6) {
+      throw new Error('Kata sandi admin minimal 6 karakter.');
+    }
+
+    const fb = await getFirebaseRuntime();
+    let firebaseVerified = false;
+    if (fb) {
+      try {
+        await withTimeout(
+          fb.authMod.signInWithEmailAndPassword(fb.auth, ADMIN_EMAIL, cleanedPassword),
+          2500
+        );
+        firebaseVerified = true;
+      } catch (err) {
+        const code = (err as { code?: string } | null)?.code ?? '';
+        if (code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
+          throw new Error('Kata sandi admin tidak sesuai.');
+        }
+        // Fallback smoothly if Firebase auth isn't configured or timed out
+      }
+    }
+
+    if (!firebaseVerified) {
+      const envPass = (import.meta.env.VITE_ADMIN_PASSWORD as string | undefined)?.trim();
+      if (envPass) {
+        if (!constantTimeEqual(cleanedPassword, envPass)) {
+          throw new Error('Kata sandi admin tidak sesuai.');
+        }
+      } else {
+        const existingCred = readJson<StoredAdminCredential | null>(
+          STORAGE_KEYS.adminCredentialHash,
+          null
+        );
+        if (existingCred?.salt && existingCred?.hash) {
+          const candidateHash = await computeSaltedHash(cleanedPassword, existingCred.salt);
+          if (!constantTimeEqual(candidateHash, existingCred.hash)) {
+            throw new Error('Kata sandi admin tidak sesuai.');
+          }
+        } else {
+          // First-run activation: claim & store salted hash locally
+          const salt = generateSaltHex();
+          const hash = await computeSaltedHash(cleanedPassword, salt);
+          writeJson(STORAGE_KEYS.adminCredentialHash, { salt, hash });
+        }
+      }
+    }
+
+    const prevAdmin = findLocalRegisteredUser(ADMIN_EMAIL);
+    const adminUser: SliveUser = {
+      id: prevAdmin?.id || 'admin-smessaging',
+      name: prevAdmin?.name || 'Admin Operator SLive',
+      username: prevAdmin?.username || '@admin.slive',
+      contact: ADMIN_EMAIL,
+      role: 'admin',
+      avatar: prevAdmin?.avatar || VINANA_AVATAR,
+      bio:
+        prevAdmin?.bio ||
+        'Administrator Resmi Ekosistem SLive · PT Media Samudera Kepri',
+      city: prevAdmin?.city || 'Tanjungpinang, Kepri',
+      verified: true,
+      following: prevAdmin?.following ?? 0,
+      followers: prevAdmin?.followers ?? 0,
+      totalLikes: prevAdmin?.totalLikes ?? 0,
+      smessagingHandle: prevAdmin?.smessagingHandle || 'admin.slive',
+      approvalStatus: 'approved',
+      provider: 'whatsapp_email',
+    };
+
+    saveLocalRegisteredUser(adminUser);
+    writeJson(STORAGE_KEYS.user, adminUser);
+    return adminUser;
+  },
+
   async loginWithCredentials(input: {
     contact: string;
     password: string;
   }): Promise<SliveUser> {
     const cleanedContact = input.contact.trim() || 'umkm.kepri@slive.id';
+    if (isAdminEmail(cleanedContact)) {
+      return this.loginAdmin({ email: cleanedContact, password: input.password });
+    }
     const previouslyRegistered = findLocalRegisteredUser(cleanedContact);
 
     const fb = await getFirebaseRuntime();
@@ -431,26 +609,30 @@ export const sliveDataService = {
   },
 
   async loginWithGoogle(role: UserRole = 'seller'): Promise<SliveUser> {
+    const safeRole: UserRole = role === 'admin' ? 'seller' : role;
     const fb = await getFirebaseRuntime();
     if (fb) {
       try {
         const provider = new fb.authMod.GoogleAuthProvider();
         const cred = await withTimeout(fb.authMod.signInWithPopup(fb.auth, provider), 2500);
+        const emailLower = (cred.user.email || '').trim().toLowerCase();
+        const resolvedRole: UserRole = isAdminEmail(emailLower) ? 'admin' : safeRole;
         const cloudUser: SliveUser = {
           id: cred.user.uid,
           name: cred.user.displayName || 'Pengguna SLive',
           username: normalizeHandle(cred.user.displayName || 'slive_user'),
           contact: cred.user.email || 'user@slive.id',
-          role,
+          role: resolvedRole,
           avatar: cred.user.photoURL || VINANA_AVATAR,
           city: 'Batam, Kepri',
-          verified: role === 'seller',
+          verified: resolvedRole === 'admin' || resolvedRole === 'seller',
           following: 96,
-          followers: role === 'seller' ? 1840 : 42,
-          totalLikes: role === 'seller' ? 9120 : 320,
+          followers: resolvedRole === 'seller' ? 1840 : 42,
+          totalLikes: resolvedRole === 'seller' ? 9120 : 320,
           smessagingHandle: normalizeSmessagingHandle(
             cred.user.displayName || cred.user.email?.split('@')[0]
           ),
+          approvalStatus: resolvedRole === 'admin' ? 'approved' : undefined,
           provider: 'google',
         };
         try {
@@ -474,18 +656,18 @@ export const sliveDataService = {
     }
 
     const demoGoogleUser: SliveUser = {
-      id: `google-${role}-pilot`,
-      name: role === 'seller' ? 'Ibu Lisma Martina (VINANA Chips)' : 'Pembeli SLive Kepri',
-      username: role === 'seller' ? '@vinanachips.tpi' : '@pembeli_kepri',
-      contact: role === 'seller' ? 'vinana.chips@gmail.com' : 'pembeli.kepri@gmail.com',
-      role,
+      id: `google-${safeRole}-pilot`,
+      name: safeRole === 'seller' ? 'Ibu Lisma Martina (VINANA Chips)' : 'Pembeli SLive Kepri',
+      username: safeRole === 'seller' ? '@vinanachips.tpi' : '@pembeli_kepri',
+      contact: safeRole === 'seller' ? 'vinana.chips@gmail.com' : 'pembeli.kepri@gmail.com',
+      role: safeRole,
       avatar: VINANA_AVATAR,
       city: 'Tanjungpinang, Kepri',
-      verified: role === 'seller',
-      following: role === 'seller' ? 142 : 38,
-      followers: role === 'seller' ? 2680 : 19,
-      totalLikes: role === 'seller' ? 12450 : 185,
-      smessagingHandle: role === 'seller' ? 'vinanachips.tpi' : 'pembeli.kepri',
+      verified: safeRole === 'seller',
+      following: safeRole === 'seller' ? 142 : 38,
+      followers: safeRole === 'seller' ? 2680 : 19,
+      totalLikes: safeRole === 'seller' ? 12450 : 185,
+      smessagingHandle: safeRole === 'seller' ? 'vinanachips.tpi' : 'pembeli.kepri',
       provider: 'google',
     };
     saveLocalRegisteredUser(demoGoogleUser);
@@ -502,8 +684,12 @@ export const sliveDataService = {
     role: UserRole;
     smessagingHandle?: string;
   }): Promise<SliveUser> {
-    const displayName = input.name.trim() || 'Pengguna Baru SLive';
     const cleanedContact = input.contact.trim() || 'user.kepri@slive.id';
+    if (isAdminEmail(cleanedContact)) {
+      throw new Error('Email administrator tidak dapat didaftarkan melalui formulir publik.');
+    }
+    const safeRole: UserRole = input.role === 'admin' ? 'buyer' : input.role;
+    const displayName = input.name.trim() || 'Pengguna Baru SLive';
     const cleanedHandle = normalizeSmessagingHandle(
       input.smessagingHandle,
       input.username || displayName
@@ -512,7 +698,7 @@ export const sliveDataService = {
       name: displayName,
       username: normalizeHandle(input.username || input.smessagingHandle || displayName),
       contact: cleanedContact,
-      role: input.role,
+      role: safeRole,
       avatar: VINANA_AVATAR,
       city: input.city || 'Tanjungpinang, Kepri',
       verified: false,
@@ -566,6 +752,105 @@ export const sliveDataService = {
     saveLocalRegisteredUser(localUser);
     writeJson(STORAGE_KEYS.user, localUser);
     return localUser;
+  },
+
+  async updateCurrentUserProfile(
+    currentUser: SliveUser,
+    patch: ProfileUpdateInput
+  ): Promise<SliveUser> {
+    const nextName = patch.name.trim() || currentUser.name;
+    const nextUsername = normalizeHandle(patch.username || nextName);
+    const nextCity = patch.city.trim() || currentUser.city;
+    const nextAvatar = sanitizeAvatarForProfile(patch.avatar, currentUser.avatar || VINANA_AVATAR);
+    const nextBio = patch.bio?.trim() || undefined;
+    const nextHalalId = patch.halalId?.trim() || undefined;
+    const nextPirt = patch.pirtNumber?.trim() || undefined;
+    const nextSmessaging = normalizeSmessagingHandle(
+      patch.smessagingHandle,
+      nextUsername.replace(/^@+/, '')
+    );
+
+    const updatedUser: SliveUser = {
+      ...currentUser,
+      name: nextName,
+      username: nextUsername,
+      bio: nextBio,
+      city: nextCity,
+      avatar: nextAvatar,
+      halalId: nextHalalId,
+      pirtNumber: nextPirt,
+      smessagingHandle: nextSmessaging,
+    };
+
+    saveLocalRegisteredUser(updatedUser);
+    writeJson(STORAGE_KEYS.user, updatedUser);
+
+    // Sync creator/store avatar, name, handle & location onto custom items in localStorage
+    const customProducts = readJson<UmkmProduct[]>(STORAGE_KEYS.customProducts, []);
+    const nextCustomProducts = customProducts.map((p) =>
+      p.createdByUserId === currentUser.id
+        ? {
+            ...p,
+            storeName: nextName,
+            ownerName: nextName,
+            storeAvatar: nextAvatar,
+            storeLocation: nextCity,
+            storeLocationEn: nextCity,
+            smessagingHandle: nextSmessaging ?? p.smessagingHandle,
+            halalId: nextHalalId ?? p.halalId,
+            pirtNumber: nextPirt ?? p.pirtNumber,
+          }
+        : p
+    );
+    writeJson(STORAGE_KEYS.customProducts, nextCustomProducts);
+
+    const customVideos = readJson<ShortVideoItem[]>(STORAGE_KEYS.customVideos, []);
+    const nextCustomVideos = customVideos.map((v) =>
+      v.createdByUserId === currentUser.id
+        ? {
+            ...v,
+            creatorName: nextName,
+            creatorHandle: nextUsername,
+            storeName: nextName,
+            ownerName: nextName,
+            storeAvatar: nextAvatar,
+            location: nextCity,
+          }
+        : v
+    );
+    writeJson(STORAGE_KEYS.customVideos, nextCustomVideos);
+
+    const customLives = readJson<LiveStreamItem[]>(STORAGE_KEYS.customLiveStreams, []);
+    const nextCustomLives = customLives.map((l) =>
+      l.storeName === currentUser.name || l.hostName === currentUser.name
+        ? {
+            ...l,
+            hostName: nextName,
+            storeName: nextName,
+            storeAvatar: nextAvatar,
+            location: nextCity,
+          }
+        : l
+    );
+    writeJson(STORAGE_KEYS.customLiveStreams, nextCustomLives);
+
+    const fb = await getFirebaseRuntime();
+    if (fb) {
+      try {
+        await withTimeout(
+          fb.firestoreMod.setDoc(
+            fb.firestoreMod.doc(fb.db, SLIVE_COLLECTIONS.users, updatedUser.id),
+            updatedUser,
+            { merge: true }
+          ),
+          2000
+        );
+      } catch {
+        // Already persisted locally
+      }
+    }
+
+    return updatedUser;
   },
 
   async logoutUser(): Promise<void> {
@@ -983,6 +1268,7 @@ export const sliveDataService = {
 
     const pushIfNew = (u: SliveUser) => {
       const normContact = u.contact.trim().toLowerCase();
+      if (u.role === 'admin' || isAdminEmail(normContact)) return;
       if (seenIds.has(u.id) || (normContact && seenContacts.has(normContact))) return;
       seenIds.add(u.id);
       if (normContact) seenContacts.add(normContact);

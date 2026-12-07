@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Chrome, Lock, Mail, MapPin, ShieldCheck, Store, User, X } from 'lucide-react';
+import { AlertCircle, Chrome, Lock, Mail, MapPin, ShieldCheck, Store, User, X } from 'lucide-react';
+import { isAdminEmail } from '../config/operatorConfig';
 import { UI_TEXT } from '../i18n/translations';
 import { sliveDataService } from '../services/sliveDataService';
 import type { Language, SliveUser, UserRole } from '../types/slive';
@@ -32,9 +33,11 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
   const [city, setCity] = useState(KEPRI_CITIES[0]);
   const [role, setRole] = useState<UserRole>('seller');
   const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const t = UI_TEXT[lang];
   const at = t.auth;
+  const typingAdminEmail = isAdminEmail(contact);
 
   useEffect(() => {
     if (!open) return;
@@ -49,14 +52,21 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorMsg(null);
     setSubmitting(true);
     try {
       const user = await sliveDataService.loginWithCredentials({
         contact: contact.trim() || 'umkm.kepri@slive.id',
-        password: password || 'slive123',
+        password: typingAdminEmail ? password : password || 'slive123',
       });
       onSuccess(user);
       onClose();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'Gagal masuk. Periksa kembali email/WhatsApp dan kata sandi Anda.'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -64,6 +74,7 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
 
   const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorMsg(null);
     setSubmitting(true);
     try {
       const resolvedName = name.trim() || (role === 'seller' ? 'UMKM Mitra Kepri' : 'Anggota SLive Kepri');
@@ -79,17 +90,26 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
       });
       onSuccess(user);
       onClose();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Gagal mendaftarkan akun baru.'
+      );
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleGoogleSignIn = async () => {
+    setErrorMsg(null);
     setSubmitting(true);
     try {
       const user = await sliveDataService.loginWithGoogle(role);
       onSuccess(user);
       onClose();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Gagal masuk dengan Google.'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -140,7 +160,10 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
           <div className="mt-3 grid grid-cols-2 gap-1.5 rounded-xl bg-[#0B0F17] p-1 border border-white/[0.08]">
             <button
               type="button"
-              onClick={() => setMode('login')}
+              onClick={() => {
+                setMode('login');
+                setErrorMsg(null);
+              }}
               className={`min-h-[38px] rounded-lg text-xs font-semibold transition-colors ${
                 mode === 'login'
                   ? 'bg-teal-400 text-[#051314]'
@@ -151,7 +174,10 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
             </button>
             <button
               type="button"
-              onClick={() => setMode('register')}
+              onClick={() => {
+                setMode('register');
+                setErrorMsg(null);
+              }}
               className={`min-h-[38px] rounded-lg text-xs font-semibold transition-colors ${
                 mode === 'register'
                   ? 'bg-teal-400 text-[#051314]'
@@ -165,6 +191,16 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
 
         {/* Scrollable Body */}
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain p-5 space-y-4">
+          {errorMsg && (
+            <div
+              role="alert"
+              className="rounded-xl bg-rose-500/15 border border-rose-400/35 px-3.5 py-2.5 text-xs text-rose-200 flex items-start gap-2"
+            >
+              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
           {mode === 'login' ? (
             <form onSubmit={handleLoginSubmit} className="space-y-3.5">
               <div>
@@ -177,7 +213,10 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
                     type="text"
                     required
                     value={contact}
-                    onChange={(e) => setContact(e.target.value)}
+                    onChange={(e) => {
+                      setContact(e.target.value);
+                      if (errorMsg) setErrorMsg(null);
+                    }}
                     placeholder={at.contactPlaceholder}
                     className="w-full min-h-[44px] rounded-xl bg-[#0B0F17] border border-white/10 pl-9 pr-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-teal-400"
                   />
@@ -192,12 +231,22 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
                   <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="password"
+                    required={typingAdminEmail}
+                    minLength={typingAdminEmail ? 6 : undefined}
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (errorMsg) setErrorMsg(null);
+                    }}
                     placeholder={at.passwordPlaceholder}
                     className="w-full min-h-[44px] rounded-xl bg-[#0B0F17] border border-white/10 pl-9 pr-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-teal-400"
                   />
                 </div>
+                {typingAdminEmail && (
+                  <p className="mt-1.5 text-[11px] text-[#10B981]">
+                    Akun Administrator SLive terdeteksi — masukkan kata sandi admin (min. 6 karakter).
+                  </p>
+                )}
               </div>
 
               <button
