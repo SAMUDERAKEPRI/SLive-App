@@ -9,6 +9,8 @@ import {
   VINANA_AVATAR,
 } from '../data/mockSliveData';
 import type {
+  AccountApprovalStatus,
+  ContentModerationState,
   CurrencyCode,
   LiveStreamItem,
   NewLiveStreamInput,
@@ -47,7 +49,144 @@ const STORAGE_KEYS = {
   commentsMap: 'slive_comments_v1',
   currency: 'slive_currency_v1',
   notifPrefs: 'slive_notif_prefs_v1',
+  accountOverrides: 'slive_account_overrides_v1',
+  moderationState: 'slive_moderation_state_v1',
 } as const;
+
+type AccountOverride = {
+  approvalStatus: AccountApprovalStatus;
+  verified: boolean;
+  moderationNote?: string;
+};
+
+const SEED_OPERATOR_ACCOUNTS: SliveUser[] = [
+  {
+    id: 'seed-pending-1',
+    name: 'Kerupuk Atom Natuna Mak Cik',
+    username: '@kerupukatom.natuna',
+    contact: '0812-7701-4410',
+    role: 'seller',
+    avatar: VINANA_AVATAR,
+    city: 'Ranai, Natuna',
+    verified: false,
+    following: 18,
+    followers: 142,
+    totalLikes: 380,
+    smessagingHandle: 'kerupukatom.natuna',
+    approvalStatus: 'pending',
+    halalId: 'ID2111001928401',
+    pirtNumber: 'P-IRT 2062103010112-28',
+    createdAt: '2026-06-14T08:15:00Z',
+    provider: 'whatsapp_email',
+  },
+  {
+    id: 'seed-pending-2',
+    name: 'Batik Gonggong Pesisir',
+    username: '@batikgonggong.tpi',
+    contact: 'batik.gonggong@kepri.id',
+    role: 'seller',
+    avatar: VINANA_AVATAR,
+    city: 'Tanjungpinang, Kepri',
+    verified: false,
+    following: 24,
+    followers: 96,
+    totalLikes: 215,
+    smessagingHandle: 'batikgonggong.tpi',
+    approvalStatus: 'pending',
+    createdAt: '2026-06-14T09:40:00Z',
+    provider: 'whatsapp_email',
+  },
+  {
+    id: 'seed-pending-3',
+    name: 'Rizky Pratama',
+    username: '@rizky.batam',
+    contact: 'rizky.pratama@gmail.com',
+    role: 'buyer',
+    avatar: VINANA_AVATAR,
+    city: 'Batam Centre, Batam',
+    verified: false,
+    following: 15,
+    followers: 12,
+    totalLikes: 64,
+    smessagingHandle: 'rizky.batam',
+    approvalStatus: 'pending',
+    createdAt: '2026-06-14T10:05:00Z',
+    provider: 'google',
+  },
+  {
+    id: 'seed-approved-vinana',
+    name: 'Ibu Lisma Martina (VINANA Chips)',
+    username: '@vinanachips.tpi',
+    contact: 'vinana.chips@slive.id',
+    role: 'seller',
+    avatar: VINANA_AVATAR,
+    city: 'Tanjungpinang, Kepri',
+    verified: true,
+    following: 142,
+    followers: 2680,
+    totalLikes: 12450,
+    smessagingHandle: 'vinanachips.tpi',
+    approvalStatus: 'approved',
+    halalId: 'ID2111000045210',
+    pirtNumber: 'P-IRT 2152172010290-27',
+    createdAt: '2026-05-02T07:00:00Z',
+    provider: 'whatsapp_email',
+  },
+  {
+    id: 'seed-approved-kopi',
+    name: 'Kedai Kopi Hawari Tarempa',
+    username: '@kopihawari.anambas',
+    contact: 'hawari.anambas@slive.id',
+    role: 'seller',
+    avatar: VINANA_AVATAR,
+    city: 'Tarempa, Anambas',
+    verified: true,
+    following: 64,
+    followers: 1120,
+    totalLikes: 5340,
+    smessagingHandle: 'kopihawari.anambas',
+    approvalStatus: 'approved',
+    halalId: 'ID2111000833219',
+    pirtNumber: 'P-IRT 2102105010045-28',
+    createdAt: '2026-05-10T11:20:00Z',
+    provider: 'whatsapp_email',
+  },
+  {
+    id: 'seed-approved-tudung',
+    name: 'Sanggar Anyaman Bintan',
+    username: '@anyaman.bintan',
+    contact: 'sanggar.bintan@slive.id',
+    role: 'seller',
+    avatar: VINANA_AVATAR,
+    city: 'Bintan Utara, Kepri',
+    verified: true,
+    following: 48,
+    followers: 890,
+    totalLikes: 4120,
+    smessagingHandle: 'anyaman.bintan',
+    approvalStatus: 'approved',
+    createdAt: '2026-05-18T14:30:00Z',
+    provider: 'whatsapp_email',
+  },
+  {
+    id: 'seed-suspended-1',
+    name: 'Distributor Snack Impor X',
+    username: '@snackimpor.x',
+    contact: '0852-9000-1122',
+    role: 'seller',
+    avatar: VINANA_AVATAR,
+    city: 'Nagoya, Batam',
+    verified: false,
+    following: 5,
+    followers: 34,
+    totalLikes: 40,
+    smessagingHandle: 'snackimpor.x',
+    approvalStatus: 'suspended',
+    moderationNote: 'Menunggu verifikasi izin edar P-IRT dan kesesuaian produk UMKM Kepri.',
+    createdAt: '2026-06-01T16:10:00Z',
+    provider: 'whatsapp_email',
+  },
+];
 
 interface FirebaseRuntime {
   app: FirebaseApp;
@@ -194,7 +333,17 @@ export const sliveDataService = {
 
   // --- Auth & Profile ---
   getCurrentUser(): SliveUser | null {
-    return readJson<SliveUser | null>(STORAGE_KEYS.user, null);
+    const raw = readJson<SliveUser | null>(STORAGE_KEYS.user, null);
+    if (!raw) return null;
+    const overrides = readJson<Record<string, AccountOverride>>(STORAGE_KEYS.accountOverrides, {});
+    const ov = overrides[raw.id];
+    if (!ov) return raw;
+    return {
+      ...raw,
+      approvalStatus: ov.approvalStatus,
+      verified: ov.verified,
+      moderationNote: ov.moderationNote,
+    };
   },
 
   async loginWithCredentials(input: {
@@ -366,11 +515,13 @@ export const sliveDataService = {
       role: input.role,
       avatar: VINANA_AVATAR,
       city: input.city || 'Tanjungpinang, Kepri',
-      verified: input.role === 'seller',
+      verified: false,
       following: 12,
       followers: input.role === 'seller' ? 105 : 8,
       totalLikes: input.role === 'seller' ? 420 : 25,
       smessagingHandle: cleanedHandle,
+      approvalStatus: 'pending',
+      createdAt: new Date().toISOString(),
       provider: 'whatsapp_email',
     };
 
@@ -818,5 +969,126 @@ export const sliveDataService = {
 
   setNotificationPrefs(prefs: NotificationPrefs): void {
     writeJson(STORAGE_KEYS.notifPrefs, prefs);
+  },
+
+  // --- Admin / Operator Account Approval & Content Moderation ---
+  getManagedAccounts(): SliveUser[] {
+    const registered = readJson<SliveUser[]>(STORAGE_KEYS.registeredUsers, []);
+    const activeUser = readJson<SliveUser | null>(STORAGE_KEYS.user, null);
+    const overrides = readJson<Record<string, AccountOverride>>(STORAGE_KEYS.accountOverrides, {});
+
+    const combined: SliveUser[] = [];
+    const seenIds = new Set<string>();
+    const seenContacts = new Set<string>();
+
+    const pushIfNew = (u: SliveUser) => {
+      const normContact = u.contact.trim().toLowerCase();
+      if (seenIds.has(u.id) || (normContact && seenContacts.has(normContact))) return;
+      seenIds.add(u.id);
+      if (normContact) seenContacts.add(normContact);
+      const ov = overrides[u.id];
+      const fallbackStatus: AccountApprovalStatus =
+        u.approvalStatus ?? (u.verified ? 'approved' : 'pending');
+      combined.push({
+        ...u,
+        approvalStatus: ov ? ov.approvalStatus : fallbackStatus,
+        verified: ov ? ov.verified : u.verified,
+        moderationNote: ov ? ov.moderationNote : u.moderationNote,
+      });
+    };
+
+    for (const u of registered) pushIfNew(u);
+    if (activeUser) pushIfNew(activeUser);
+    for (const seed of SEED_OPERATOR_ACCOUNTS) pushIfNew(seed);
+
+    return combined;
+  },
+
+  updateAccountStatus(
+    userId: string,
+    patch: {
+      approvalStatus: AccountApprovalStatus;
+      verified: boolean;
+      moderationNote?: string;
+    }
+  ): SliveUser[] {
+    const overrides = readJson<Record<string, AccountOverride>>(STORAGE_KEYS.accountOverrides, {});
+    overrides[userId] = {
+      approvalStatus: patch.approvalStatus,
+      verified: patch.verified,
+      moderationNote: patch.moderationNote?.trim() || undefined,
+    };
+    writeJson(STORAGE_KEYS.accountOverrides, overrides);
+
+    const registered = readJson<SliveUser[]>(STORAGE_KEYS.registeredUsers, []);
+    const nextRegistered = registered.map((u) =>
+      u.id === userId
+        ? {
+            ...u,
+            approvalStatus: patch.approvalStatus,
+            verified: patch.verified,
+            moderationNote: patch.moderationNote?.trim() || undefined,
+          }
+        : u
+    );
+    writeJson(STORAGE_KEYS.registeredUsers, nextRegistered);
+
+    const currentUser = readJson<SliveUser | null>(STORAGE_KEYS.user, null);
+    if (currentUser && currentUser.id === userId) {
+      writeJson(STORAGE_KEYS.user, {
+        ...currentUser,
+        approvalStatus: patch.approvalStatus,
+        verified: patch.verified,
+        moderationNote: patch.moderationNote?.trim() || undefined,
+      });
+    }
+
+    return this.getManagedAccounts();
+  },
+
+  getModerationState(): ContentModerationState {
+    const saved = readJson<Partial<ContentModerationState>>(STORAGE_KEYS.moderationState, {});
+    return {
+      hiddenVideoIds: saved.hiddenVideoIds ?? {},
+      hiddenLiveIds: saved.hiddenLiveIds ?? {},
+      hiddenProductIds: saved.hiddenProductIds ?? {},
+      notes: saved.notes ?? {},
+    };
+  },
+
+  setContentVisibility(
+    kind: 'video' | 'live' | 'product',
+    id: string,
+    hidden: boolean,
+    note?: string
+  ): ContentModerationState {
+    const current = this.getModerationState();
+    const next: ContentModerationState = {
+      hiddenVideoIds: { ...current.hiddenVideoIds },
+      hiddenLiveIds: { ...current.hiddenLiveIds },
+      hiddenProductIds: { ...current.hiddenProductIds },
+      notes: { ...current.notes },
+    };
+
+    if (kind === 'video') {
+      if (hidden) next.hiddenVideoIds[id] = true;
+      else delete next.hiddenVideoIds[id];
+    } else if (kind === 'live') {
+      if (hidden) next.hiddenLiveIds[id] = true;
+      else delete next.hiddenLiveIds[id];
+    } else {
+      if (hidden) next.hiddenProductIds[id] = true;
+      else delete next.hiddenProductIds[id];
+    }
+
+    const noteKey = `${kind}:${id}`;
+    if (hidden && note?.trim()) {
+      next.notes[noteKey] = note.trim();
+    } else if (!hidden) {
+      delete next.notes[noteKey];
+    }
+
+    writeJson(STORAGE_KEYS.moderationState, next);
+    return next;
   },
 };

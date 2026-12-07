@@ -79,6 +79,7 @@ interface SettingsPageProps {
   onOpenStudio?: () => void;
   onBoostProducts?: (productIds: string[]) => void;
   onOpenLegalRoute: (route: '/privacy' | '/delete-account') => void;
+  onOpenAdminPanel?: () => void;
 }
 
 export function SettingsPage({
@@ -109,6 +110,7 @@ export function SettingsPage({
   onOpenStudio,
   onBoostProducts,
   onOpenLegalRoute,
+  onOpenAdminPanel,
 }: SettingsPageProps) {
   const [openFaq, setOpenFaq] = useState<number>(0);
 
@@ -1127,6 +1129,18 @@ export function SettingsPage({
           >
             /delete-account
           </button>
+          {onOpenAdminPanel && (
+            <>
+              <span aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={onOpenAdminPanel}
+                className="hover:text-[#10B981] underline"
+              >
+                Portal Operator / Admin
+              </button>
+            </>
+          )}
         </div>
       </footer>
     </section>

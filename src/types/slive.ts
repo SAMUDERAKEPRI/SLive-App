@@ -119,6 +119,8 @@ export interface LiveStreamItem {
   initialChat: LiveChatMessage[];
 }
 
+export type AccountApprovalStatus = 'pending' | 'approved' | 'suspended';
+
 export interface SliveUser {
   id: string;
   name: string;
@@ -132,7 +134,19 @@ export interface SliveUser {
   followers: number;
   totalLikes: number;
   smessagingHandle?: string;
+  approvalStatus?: AccountApprovalStatus;
+  halalId?: string;
+  pirtNumber?: string;
+  moderationNote?: string;
+  createdAt?: string;
   provider: 'whatsapp_email' | 'google';
+}
+
+export interface ContentModerationState {
+  hiddenVideoIds: Record<string, boolean>;
+  hiddenLiveIds: Record<string, boolean>;
+  hiddenProductIds: Record<string, boolean>;
+  notes: Record<string, string>;
 }
 
 export interface NotificationPrefs {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { AdminOperatorView } from './components/AdminOperatorView';
 import { AuthModal } from './components/AuthModal';
 import { BottomNav } from './components/BottomNav';
 import { EtalaseGrid } from './components/EtalaseGrid';
@@ -16,6 +17,7 @@ import { UI_TEXT } from './i18n/translations';
 import { initializeAdMob } from './services/admobService';
 import { sliveDataService } from './services/sliveDataService';
 import type {
+  ContentModerationState,
   CurrencyCode,
   Language,
   LiveStreamItem,
@@ -60,11 +62,21 @@ function detectLegalRoute(pathname: string): '/privacy' | '/delete-account' | nu
   return null;
 }
 
+function detectAdminRoute(pathname: string): boolean {
+  return pathname === '/admin';
+}
+
 export default function App() {
   const [lang, setLang] = useState<Language>(getInitialLanguage);
   const [currency, setCurrency] = useState<CurrencyCode>(() => sliveDataService.getCurrency());
   const [legalRoute, setLegalRoute] = useState<'/privacy' | '/delete-account' | null>(() =>
     typeof window !== 'undefined' ? detectLegalRoute(window.location.pathname) : null
+  );
+  const [adminRoute, setAdminRoute] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? detectAdminRoute(window.location.pathname) : false
+  );
+  const [moderationState, setModerationState] = useState<ContentModerationState>(() =>
+    sliveDataService.getModerationState()
   );
   const [activeTab, setActiveTab] = useState<MainTab>('foryou');
   const [settingsSubPage, setSettingsSubPage] = useState<SettingsSubPage>('main');
@@ -131,6 +143,7 @@ export default function App() {
   useEffect(() => {
     const handlePopState = () => {
       setLegalRoute(detectLegalRoute(window.location.pathname));
+      setAdminRoute(detectAdminRoute(window.location.pathname));
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -180,6 +193,25 @@ export default function App() {
       // Ignore history push errors
     }
     setLegalRoute(null);
+  };
+
+  const handleOpenAdminPanel = () => {
+    try {
+      window.history.pushState({}, '', '/admin');
+    } catch {
+      // Ignore history push errors in restricted iframes
+    }
+    setAdminRoute(true);
+    window.scrollTo({ top: 0 });
+  };
+
+  const handleExitAdminPanel = () => {
+    try {
+      window.history.pushState({}, '', '/');
+    } catch {
+      // Ignore history push errors
+    }
+    setAdminRoute(false);
   };
 
   const handleSelectTab = (tab: MainTab) => {
@@ -307,6 +339,32 @@ export default function App() {
     });
   };
 
+  const visibleProducts = prioritizedProducts.filter(
+    (p) => !moderationState.hiddenProductIds[p.id]
+  );
+  const visibleVideos = videos.filter((v) => !moderationState.hiddenVideoIds[v.id]);
+  const visibleLiveStreams = liveStreams.filter((l) => !moderationState.hiddenLiveIds[l.id]);
+
+  if (adminRoute) {
+    return (
+      <AdminOperatorView
+        lang={lang}
+        currency={currency}
+        videos={videos}
+        liveStreams={liveStreams}
+        products={prioritizedProducts}
+        moderationState={moderationState}
+        onModerationChange={setModerationState}
+        onAccountUpdated={(updatedAccounts) => {
+          if (!user) return;
+          const matched = updatedAccounts.find((a) => a.id === user.id);
+          if (matched) setUser(matched);
+        }}
+        onExit={handleExitAdminPanel}
+      />
+    );
+  }
+
   if (legalRoute) {
     return (
       <PublicLegalPage
@@ -361,8 +419,8 @@ export default function App() {
           <VideoFeed
             lang={lang}
             currency={currency}
-            videos={videos}
-            products={products}
+            videos={visibleVideos}
+            products={visibleProducts}
             likedIds={likedIds}
             savedIds={savedIds}
             commentsByVideo={commentsByVideo}
@@ -383,8 +441,8 @@ export default function App() {
           <LiveGrid
             lang={lang}
             currency={currency}
-            products={products}
-            streams={liveStreams}
+            products={visibleProducts}
+            streams={visibleLiveStreams}
             externalActiveStreamId={pendingLiveRoomId}
             onClearExternalStreamId={() => setPendingLiveRoomId(null)}
             dataSaverMode={dataSaverMode}
@@ -398,7 +456,7 @@ export default function App() {
           <EtalaseGrid
             lang={lang}
             currency={currency}
-            products={prioritizedProducts}
+            products={visibleProducts}
             searchQuery={etalaseSearch}
             onSearchChange={setEtalaseSearch}
             onInspectProduct={setInspectedProduct}
@@ -411,8 +469,8 @@ export default function App() {
             lang={lang}
             currency={currency}
             user={user}
-            products={prioritizedProducts}
-            videos={videos}
+            products={visibleProducts}
+            videos={visibleVideos}
             likedIds={likedIds}
             savedIds={savedIds}
             boostedProductIds={boostedProductIds}
@@ -437,6 +495,7 @@ export default function App() {
             onOpenStudio={() => setStudioOpen(true)}
             onBoostProducts={handleBoostProducts}
             onOpenLegalRoute={handleOpenLegalRoute}
+            onOpenAdminPanel={handleOpenAdminPanel}
           />
         )}
       </main>
@@ -450,7 +509,7 @@ export default function App() {
         lang={lang}
         currency={currency}
         user={user}
-        products={prioritizedProducts}
+        products={visibleProducts}
         dataSaverMode={dataSaverMode}
         onClose={() => setStudioOpen(false)}
         onToggleDataSaver={() => setDataSaverMode((prev) => !prev)}
