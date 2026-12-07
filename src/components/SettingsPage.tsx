@@ -442,7 +442,9 @@ export function SettingsPage({
     >
       {/* Page Title */}
       <div className="min-w-0">
-        <p className="text-xs font-semibold text-[#06B6D4]">PT Media Samudera Kepri</p>
+        <p className="text-xs font-semibold text-[#06B6D4]">
+          Platform Resmi PT Media Samudera Kepri (SLive v1.0.0)
+        </p>
         <h1 className="mt-0.5 text-xl sm:text-3xl font-bold text-white tracking-tight">
           {st.pageTitle}
         </h1>
@@ -1128,7 +1130,7 @@ export function SettingsPage({
         </div>
 
         <div className="mt-3 flex flex-wrap items-center justify-center gap-3 text-[11px] text-slate-400">
-          <span>© 2026 PT Media Samudera Kepri</span>
+          <span>© 2026 Platform Resmi PT Media Samudera Kepri (SLive v1.0.0)</span>
           <span aria-hidden="true">·</span>
           <button
             type="button"

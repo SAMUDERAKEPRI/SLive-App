@@ -1,6 +1,6 @@
-# SLive — Short-Video, Live Streaming & MSME (UMKM) Live Commerce
+# SLive — Video Pendek, Live Streaming & Etalase UMKM Kepri (v1.0.0)
 
-**SLive** ([live.smessaging.web.id](https://live.smessaging.web.id)) is an independent short-video, live-streaming, and MSME (*UMKM*) live-commerce platform developed under **PT Media Samudera Kepri** (Tanjungpinang, Kepulauan Riau, Indonesia — registered **PSE Lingkup Privat** / **KBLI 58290**).
+**SLive** ([live.smessaging.web.id](https://live.smessaging.web.id)) is the **Platform Resmi PT Media Samudera Kepri (SLive v1.0.0)** — a commercial short-video, live-streaming, and MSME (*UMKM*) live-commerce platform headquartered in Tanjungpinang, Kepulauan Riau, Indonesia (registered **PSE Lingkup Privat** / **KBLI 58290**).
 
 Built to empower regional MSMEs across the Riau Islands (*Kepri*) and cross-border markets (Indonesia–Singapore–Malaysia), SLive combines engaging short-form product videos and live selling with instant 1-tap buyer-to-seller chat conversion.
 

@@ -165,6 +165,12 @@ export function EtalaseGrid({
                     className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#131924] via-[#131924]/25 to-transparent"
                     aria-hidden="true"
                   />
+                  {product.featured && (
+                    <span className="absolute top-2 left-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-400 text-[#051314] text-[10px] font-bold shadow">
+                      <Star className="w-2.5 h-2.5 fill-[#051314] shrink-0" aria-hidden="true" />
+                      <span>{lang === 'en' ? 'Featured' : 'Unggulan'}</span>
+                    </span>
+                  )}
                 </button>
 
                 {/* Compact Card Body */}
@@ -200,7 +206,9 @@ export function EtalaseGrid({
                     </button>
 
                     {/* Compact Legal Marker */}
-                    {(product.halalId || product.pirtNumber) && (
+                    {(product.halalVerified === true ||
+                      (product.halalVerified !== false &&
+                        (product.halalId || product.pirtNumber))) && (
                       <div className="mt-1 flex items-center gap-1 text-[10px] text-emerald-300/90 min-w-0">
                         <ShieldCheck className="w-3 h-3 shrink-0" aria-hidden="true" />
                         <span className="truncate">

@@ -368,13 +368,11 @@ export default function App() {
     });
   };
 
-  const prioritizedProducts =
-    Object.keys(boostedProductIds).length === 0
-      ? products
-      : [
-          ...products.filter((p) => boostedProductIds[p.id]),
-          ...products.filter((p) => !boostedProductIds[p.id]),
-        ];
+  const prioritizedProducts = [...products].sort((a, b) => {
+    const aScore = (a.featured ? 2 : 0) + (boostedProductIds[a.id] ? 1 : 0);
+    const bScore = (b.featured ? 2 : 0) + (boostedProductIds[b.id] ? 1 : 0);
+    return bScore - aScore;
+  });
 
   const handleDeleteAccountData = async () => {
     await sliveDataService.deleteUserAccountAndData();
@@ -399,6 +397,12 @@ export default function App() {
   );
   const visibleVideos = videos.filter((v) => !moderationState.hiddenVideoIds[v.id]);
   const visibleLiveStreams = liveStreams.filter((l) => !moderationState.hiddenLiveIds[l.id]);
+  const visibleCommentsByVideo = Object.fromEntries(
+    Object.entries(commentsByVideo).map(([videoId, list]) => [
+      videoId,
+      list.filter((c) => !moderationState.hiddenCommentKeys[`${videoId}:${c.id}`]),
+    ])
+  );
 
   if (adminRoute) {
     return (
@@ -409,12 +413,22 @@ export default function App() {
         videos={videos}
         liveStreams={liveStreams}
         products={prioritizedProducts}
+        commentsByVideo={commentsByVideo}
         moderationState={moderationState}
         onModerationChange={setModerationState}
+        onProductsChange={setProducts}
+        onVideosChange={setVideos}
+        onLiveStreamsChange={setLiveStreams}
+        onCommentsChange={setCommentsByVideo}
         onAccountUpdated={(updatedAccounts) => {
           if (!user) return;
           const matched = updatedAccounts.find((a) => a.id === user.id);
           if (matched) setUser(matched);
+        }}
+        onAccountDeleted={(deletedUserId) => {
+          if (user?.id === deletedUserId) {
+            setUser(null);
+          }
         }}
         onAdminLoginSuccess={(adminUser) => setUser(adminUser)}
         onAdminLogout={handleLogout}
@@ -481,7 +495,7 @@ export default function App() {
             products={visibleProducts}
             likedIds={likedIds}
             savedIds={savedIds}
-            commentsByVideo={commentsByVideo}
+            commentsByVideo={visibleCommentsByVideo}
             dataSaverMode={dataSaverMode}
             defaultMuted={defaultMuted}
             autoPlayVideos={notifPrefs.autoPlayVideos}

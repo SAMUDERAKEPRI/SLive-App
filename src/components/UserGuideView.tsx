@@ -76,8 +76,8 @@ export function UserGuideView({ lang, onBack, onNavigateTab }: UserGuideViewProp
           <BookOpen className="w-4 h-4 shrink-0" />
           <span>
             {isId
-              ? 'Panduan Resmi Ekosistem SLive · PT Media Samudera Kepri'
-              : 'Official SLive Ecosystem Guide · PT Media Samudera Kepri'}
+              ? 'Panduan Ekosistem · Platform Resmi PT Media Samudera Kepri (SLive v1.0.0)'
+              : 'Ecosystem Guide · Official Platform of PT Media Samudera Kepri (SLive v1.0.0)'}
           </span>
         </div>
         <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">

@@ -37,6 +37,8 @@ export interface UmkmProduct {
   storeLocation: string;
   storeLocationEn?: string;
   verified: boolean;
+  featured?: boolean;
+  halalVerified?: boolean;
   isPilotUmkm?: boolean;
   exportReady?: boolean;
   shippingScope?: string;
@@ -159,7 +161,47 @@ export interface ContentModerationState {
   hiddenVideoIds: Record<string, boolean>;
   hiddenLiveIds: Record<string, boolean>;
   hiddenProductIds: Record<string, boolean>;
+  hiddenCommentKeys: Record<string, boolean>;
+  flaggedVideoIds: Record<string, boolean>;
+  flaggedLiveIds: Record<string, boolean>;
+  flaggedProductIds: Record<string, boolean>;
+  flaggedCommentKeys: Record<string, boolean>;
   notes: Record<string, string>;
+}
+
+export interface MarketplaceProductOverride {
+  featured?: boolean;
+  halalVerified?: boolean;
+  category?: Exclude<ProductCategory, 'Semua'>;
+  halalId?: string;
+  pirtNumber?: string;
+}
+
+export type OperatorAuditAction =
+  | 'approve_verify'
+  | 'approve_basic'
+  | 'suspend_account'
+  | 'delete_account'
+  | 'feature_product'
+  | 'verify_halal_pirt'
+  | 'update_product_category'
+  | 'delete_product'
+  | 'flag_content'
+  | 'unflag_content'
+  | 'takedown_content'
+  | 'restore_content'
+  | 'delete_content'
+  | 'change_admin_password'
+  | 'export_csv';
+
+export interface OperatorAuditLogEntry {
+  id: string;
+  timestamp: string;
+  actorEmail: string;
+  action: OperatorAuditAction;
+  summary: string;
+  targetName?: string;
+  detail?: string;
 }
 
 export interface NotificationPrefs {

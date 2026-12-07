@@ -51,7 +51,7 @@ export const UI_TEXT = {
     dataSaver: {
       shortLabel: 'Hemat Kuota',
       fullLabel: 'Mode Hemat Kuota',
-      tooltip: 'Simulasi adaptasi jaringan wilayah kepulauan',
+      tooltip: 'Adaptasi bitrate otomatis untuk jaringan wilayah kepulauan',
       statusOn: '360p Hemat Kuota',
       statusOff: '1080p HD',
       compactOn: '360p',
@@ -175,14 +175,14 @@ export const UI_TEXT = {
     },
     ecosystem: {
       sectionAria: 'Tentang Ekosistem PT Media Samudera Kepri',
-      kicker: 'Purwarupa Kerangka Fase 3 · PT Media Samudera Kepri',
+      kicker: 'Platform Resmi PT Media Samudera Kepri (SLive v1.0.0)',
       heroTitle:
         'Menghubungkan Media Berita, Pesan Instan, dan Perdagangan UMKM Kepri dalam Satu Alur Terpadu',
       heroDescPrefix: 'SLive melengkapi ekosistem digital PT Media Samudera Kepri melalui alur',
       heroDescSuffix:
         'untuk mengubah perhatian pembaca berita menjadi interaksi langsung di SMessaging dan penjualan nyata bagi pelaku UMKM lokal.',
-      testForYou: 'Uji Demo Video For You',
-      testLive: 'Lihat Simulasi Live UMKM',
+      testForYou: 'Jelajahi Video For You',
+      testLive: 'Buka Siaran Live UMKM',
       openSmessaging: 'Buka SMessaging',
       archTitle: 'Arsitektur Integrasi Tiga Lapisan',
       archSubtitle:
@@ -229,16 +229,16 @@ export const UI_TEXT = {
         {
           title: 'Arsitektur Ringan & Siap Skalabilitas',
           detail:
-            'Prototipe mobile-first dibangun modular dan responsif lintas perangkat, siap terintegrasi ke layanan streaming adaptif dan gerbang pembayaran digital saat fase komersial.',
+            'Aplikasi mobile-first yang modular dan responsif lintas perangkat (Web, PWA & Android APK), terintegrasi dengan streaming adaptif dan konversi langsung ke SMessaging.',
         },
       ],
-      checklistTitle: 'Purwarupa Kerangka Fase 3 & Kesiapan Implementasi',
+      checklistTitle: 'Platform Resmi PT Media Samudera Kepri (SLive v1.0.0)',
       checklistSubtitle:
         'samuderakepri.co.id → app.smessaging.web.id → live.smessaging.web.id oleh PT Media Samudera Kepri',
       checklistItems: [
         'Pemutar Video Pendek Vertikal (For You) responsif sentuhan & keyboard',
-        'Simulasi Siaran Langsung (Live UMKM) dengan obrolan penonton aktif',
-        'Sakelar Mode Hemat Kuota untuk simulasi adaptasi sinyal wilayah kepulauan',
+        'Siaran Langsung (Live UMKM) interaktif dengan etalase & obrolan penonton aktif',
+        'Sakelar Mode Hemat Kuota (360p) untuk stabilitas jaringan wilayah kepulauan',
         'Kartu Produk Tersemat (Pinned Product) lengkap dengan harga Rupiah & status verifikasi',
         'Pratinjau pesan otomatis dan tautan konversi ke SMessaging (app.smessaging.web.id)',
         'Etalase Katalog UMKM dengan pencarian dan penyaringan kategori lokal Kepri',
@@ -254,7 +254,7 @@ export const UI_TEXT = {
       ],
     },
     footer: {
-      phaseNote: 'Purwarupa Kerangka Fase 3',
+      phaseNote: 'Platform Resmi PT Media Samudera Kepri (SLive v1.0.0)',
       byOrg: 'oleh PT Media Samudera Kepri',
     },
     settings: {
@@ -466,7 +466,7 @@ export const UI_TEXT = {
     dataSaver: {
       shortLabel: 'Data Saver',
       fullLabel: 'Data Saver Mode',
-      tooltip: 'Island network bandwidth adaptation simulation',
+      tooltip: 'Adaptive bitrate optimization for island archipelago networks',
       statusOn: '360p Data Saver',
       statusOff: '1080p HD',
       compactOn: '360p',
@@ -590,14 +590,14 @@ export const UI_TEXT = {
     },
     ecosystem: {
       sectionAria: 'About PT Media Samudera Kepri Ecosystem',
-      kicker: 'Phase 3 Prototype Framework · PT Media Samudera Kepri',
+      kicker: 'Official Platform of PT Media Samudera Kepri (SLive v1.0.0)',
       heroTitle:
         'Connecting News Media, Instant Messaging, and Kepri MSME Commerce in One Integrated Flow',
       heroDescPrefix: 'SLive completes the PT Media Samudera Kepri digital ecosystem through',
       heroDescSuffix:
         'turning news reader attention into direct engagement on SMessaging and measurable sales for verified local MSMEs.',
-      testForYou: 'Try For You Video Demo',
-      testLive: 'View Live MSME Simulation',
+      testForYou: 'Explore For You Videos',
+      testLive: 'Watch MSME Live Streams',
       openSmessaging: 'Open SMessaging',
       archTitle: 'Three-Layer Integration Architecture',
       archSubtitle:
@@ -644,16 +644,16 @@ export const UI_TEXT = {
         {
           title: 'Lightweight & Scalable Architecture',
           detail:
-            'Modular mobile-first prototype engineered for cross-device responsiveness, ready to integrate adaptive streaming and regional payment rails at commercial rollout.',
+            'Modular mobile-first application engineered for Web, PWA, and Android APK, integrating adaptive streaming and instant SMessaging conversion.',
         },
       ],
-      checklistTitle: 'Phase 3 Prototype Framework & Implementation Readiness',
+      checklistTitle: 'Official Platform of PT Media Samudera Kepri (SLive v1.0.0)',
       checklistSubtitle:
         'samuderakepri.co.id → app.smessaging.web.id → live.smessaging.web.id by PT Media Samudera Kepri',
       checklistItems: [
         'Vertical Short Video Player (For You) with touch swipe and keyboard support',
-        'Interactive Live MSME Stream Simulation with real-time viewer chat',
-        'Data Saver Mode toggle simulating island archipelago network adaptation',
+        'Interactive Live MSME Streams with pinned showcase and real-time viewer chat',
+        'Data Saver Mode (360p) toggle optimizing playback across island archipelago networks',
         'Pinned Product Cards featuring Rupiah pricing, Halal/P-IRT, and verified store badges',
         'Auto-generated message preview and direct conversion links to SMessaging (app.smessaging.web.id)',
         'MSME Product Showcase with keyword search, category filters, and variant selector',
@@ -669,7 +669,7 @@ export const UI_TEXT = {
       ],
     },
     footer: {
-      phaseNote: 'Phase 3 Prototype Framework',
+      phaseNote: 'Official Platform of PT Media Samudera Kepri (SLive v1.0.0)',
       byOrg: 'by PT Media Samudera Kepri',
     },
     settings: {

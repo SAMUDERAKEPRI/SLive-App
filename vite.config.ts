@@ -22,10 +22,10 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'SLive — PT Media Samudera Kepri',
+          name: 'SLive — Video Pendek, Live Streaming & Etalase UMKM Kepri',
           short_name: 'SLive',
           description:
-            'Platform Video Pendek, Live Streaming & Etalase Penjualan UMKM PT Media Samudera Kepri yang terhubung dengan ekosistem SMessaging.',
+            'Platform Resmi PT Media Samudera Kepri (SLive v1.0.0) — Video Pendek, Live Streaming & Etalase UMKM Kepulauan Riau yang terhubung dengan ekosistem SMessaging.',
           theme_color: '#0B0F17',
           background_color: '#0B0F17',
           display: 'standalone',

@@ -8,15 +8,19 @@ import {
   UMKM_PRODUCTS,
   VINANA_AVATAR,
 } from '../data/mockSliveData';
-import { ADMIN_EMAIL, isAdminEmail } from '../config/operatorConfig';
+import { ADMIN_EMAIL, isAdminEmail, isAdminUser } from '../config/operatorConfig';
 import type {
   AccountApprovalStatus,
   ContentModerationState,
   CurrencyCode,
   LiveStreamItem,
+  MarketplaceProductOverride,
   NewLiveStreamInput,
   NewProductVideoInput,
   NotificationPrefs,
+  OperatorAuditAction,
+  OperatorAuditLogEntry,
+  ProductCategory,
   ProfileUpdateInput,
   ShortVideoItem,
   SliveStudioDraft,
@@ -27,6 +31,7 @@ import type {
 } from '../types/slive';
 import {
   clearAllVideoBlobs,
+  deleteVideoBlob,
   getVideoBlobUrl,
   saveVideoBlob,
 } from './videoBlobStorage';
@@ -52,8 +57,12 @@ const STORAGE_KEYS = {
   currency: 'slive_currency_v1',
   notifPrefs: 'slive_notif_prefs_v1',
   accountOverrides: 'slive_account_overrides_v1',
+  deletedAccountIds: 'slive_deleted_accounts_v1',
+  deletedContentIds: 'slive_deleted_content_v1',
+  marketplaceOverrides: 'slive_marketplace_overrides_v1',
   moderationState: 'slive_moderation_state_v1',
   adminCredentialHash: 'slive_admin_cred_v1',
+  auditLogs: 'slive_admin_audit_logs_v1',
 } as const;
 
 type StoredAdminCredential = {
@@ -65,6 +74,13 @@ type AccountOverride = {
   approvalStatus: AccountApprovalStatus;
   verified: boolean;
   moderationNote?: string;
+};
+
+type DeletedContentIds = {
+  videoIds: string[];
+  liveIds: string[];
+  productIds: string[];
+  commentKeys: string[];
 };
 
 const LISMA_EMAIL = 'lismamartina@gmail.com';
@@ -329,6 +345,72 @@ function constantTimeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
+function getDeletedAccountIds(): Set<string> {
+  const list = readJson<string[]>(STORAGE_KEYS.deletedAccountIds, []);
+  return new Set(list);
+}
+
+function getDeletedContentIds(): DeletedContentIds {
+  const saved = readJson<Partial<DeletedContentIds>>(STORAGE_KEYS.deletedContentIds, {});
+  return {
+    videoIds: Array.isArray(saved.videoIds) ? saved.videoIds : [],
+    liveIds: Array.isArray(saved.liveIds) ? saved.liveIds : [],
+    productIds: Array.isArray(saved.productIds) ? saved.productIds : [],
+    commentKeys: Array.isArray(saved.commentKeys) ? saved.commentKeys : [],
+  };
+}
+
+function saveDeletedContentIds(next: DeletedContentIds): void {
+  writeJson(STORAGE_KEYS.deletedContentIds, {
+    videoIds: Array.from(new Set(next.videoIds)),
+    liveIds: Array.from(new Set(next.liveIds)),
+    productIds: Array.from(new Set(next.productIds)),
+    commentKeys: Array.from(new Set(next.commentKeys)),
+  });
+}
+
+function getMarketplaceOverrides(): Record<string, MarketplaceProductOverride> {
+  return readJson<Record<string, MarketplaceProductOverride>>(STORAGE_KEYS.marketplaceOverrides, {});
+}
+
+function applyProductOverridesAndFilter(rawList: UmkmProduct[]): UmkmProduct[] {
+  const deleted = new Set(getDeletedContentIds().productIds);
+  const overrides = getMarketplaceOverrides();
+  const deduped = rawList.filter(
+    (item, idx, arr) => !deleted.has(item.id) && arr.findIndex((p) => p.id === item.id) === idx
+  );
+  const enriched = deduped.map((p) => {
+    const ov = overrides[p.id];
+    const defaultHalalVerified = Boolean(p.halalId || p.pirtNumber);
+    if (!ov) {
+      return {
+        ...p,
+        featured: Boolean(p.featured),
+        halalVerified: p.halalVerified ?? defaultHalalVerified,
+      };
+    }
+    return {
+      ...p,
+      featured: ov.featured !== undefined ? ov.featured : Boolean(p.featured),
+      halalVerified:
+        ov.halalVerified !== undefined
+          ? ov.halalVerified
+          : p.halalVerified ?? defaultHalalVerified,
+      category: ov.category ?? p.category,
+      halalId: ov.halalId !== undefined ? ov.halalId : p.halalId,
+      pirtNumber: ov.pirtNumber !== undefined ? ov.pirtNumber : p.pirtNumber,
+    };
+  });
+  return enriched.sort((a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)));
+}
+
+function escapeCsvCell(value: unknown): string {
+  const raw = String(value ?? '').replace(/\r?\n/g, ' ');
+  const trimmedStart = raw.trimStart();
+  const safe = /^[=+\-@\t\r]/.test(trimmedStart) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
 export const sliveDataService = {
   isCloudEnabled(): boolean {
     return isFirebaseConfigured();
@@ -397,27 +479,26 @@ export const sliveDataService = {
     }
 
     if (!firebaseVerified) {
+      const existingCred = readJson<StoredAdminCredential | null>(
+        STORAGE_KEYS.adminCredentialHash,
+        null
+      );
       const envPass = (import.meta.env.VITE_ADMIN_PASSWORD as string | undefined)?.trim();
-      if (envPass) {
+
+      if (existingCred?.salt && existingCred?.hash) {
+        const candidateHash = await computeSaltedHash(cleanedPassword, existingCred.salt);
+        if (!constantTimeEqual(candidateHash, existingCred.hash)) {
+          throw new Error('Kata sandi admin tidak sesuai.');
+        }
+      } else if (envPass) {
         if (!constantTimeEqual(cleanedPassword, envPass)) {
           throw new Error('Kata sandi admin tidak sesuai.');
         }
       } else {
-        const existingCred = readJson<StoredAdminCredential | null>(
-          STORAGE_KEYS.adminCredentialHash,
-          null
-        );
-        if (existingCred?.salt && existingCred?.hash) {
-          const candidateHash = await computeSaltedHash(cleanedPassword, existingCred.salt);
-          if (!constantTimeEqual(candidateHash, existingCred.hash)) {
-            throw new Error('Kata sandi admin tidak sesuai.');
-          }
-        } else {
-          // First-run activation: claim & store salted hash locally
-          const salt = generateSaltHex();
-          const hash = await computeSaltedHash(cleanedPassword, salt);
-          writeJson(STORAGE_KEYS.adminCredentialHash, { salt, hash });
-        }
+        // First-run activation: claim & store salted hash locally
+        const salt = generateSaltHex();
+        const hash = await computeSaltedHash(cleanedPassword, salt);
+        writeJson(STORAGE_KEYS.adminCredentialHash, { salt, hash });
       }
     }
 
@@ -917,7 +998,7 @@ export const sliveDataService = {
   // --- Products & Videos ---
   getProductsSync(): UmkmProduct[] {
     const custom = readJson<UmkmProduct[]>(STORAGE_KEYS.customProducts, []);
-    return [...custom, ...UMKM_PRODUCTS];
+    return applyProductOverridesAndFilter([...custom, ...UMKM_PRODUCTS]);
   },
 
   async loadProducts(): Promise<UmkmProduct[]> {
@@ -931,27 +1012,29 @@ export const sliveDataService = {
         );
         const cloudProducts = snap.docs.map((d) => ({ ...(d.data() as UmkmProduct), id: d.id }));
         if (cloudProducts.length > 0) {
-          return [...localCustom, ...cloudProducts, ...UMKM_PRODUCTS].filter(
-            (item, idx, arr) => arr.findIndex((p) => p.id === item.id) === idx
-          );
+          return applyProductOverridesAndFilter([...localCustom, ...cloudProducts, ...UMKM_PRODUCTS]);
         }
       } catch {
         // Fallback to local
       }
     }
-    return [...localCustom, ...UMKM_PRODUCTS];
+    return applyProductOverridesAndFilter([...localCustom, ...UMKM_PRODUCTS]);
   },
 
   getVideosSync(): ShortVideoItem[] {
+    const deleted = new Set(getDeletedContentIds().videoIds);
     const custom = readJson<ShortVideoItem[]>(STORAGE_KEYS.customVideos, []);
     const hydratedSync = custom.map((v) => ({
       ...v,
       videoUrl: v.videoUrl || '/videos/vid-vinana.mp4',
     }));
-    return [...hydratedSync, ...SHORT_VIDEOS];
+    return [...hydratedSync, ...SHORT_VIDEOS].filter(
+      (item, idx, arr) => !deleted.has(item.id) && arr.findIndex((v) => v.id === item.id) === idx
+    );
   },
 
   async loadVideos(): Promise<ShortVideoItem[]> {
+    const deleted = new Set(getDeletedContentIds().videoIds);
     const localCustom = readJson<ShortVideoItem[]>(STORAGE_KEYS.customVideos, []);
     const hydratedLocal = await Promise.all(
       localCustom.map(async (v) => {
@@ -978,14 +1061,17 @@ export const sliveDataService = {
         const cloudVideos = snap.docs.map((d) => ({ ...(d.data() as ShortVideoItem), id: d.id }));
         if (cloudVideos.length > 0) {
           return [...hydratedLocal, ...cloudVideos, ...SHORT_VIDEOS].filter(
-            (item, idx, arr) => arr.findIndex((v) => v.id === item.id) === idx
+            (item, idx, arr) =>
+              !deleted.has(item.id) && arr.findIndex((v) => v.id === item.id) === idx
           );
         }
       } catch {
         // Fallback to local
       }
     }
-    return [...hydratedLocal, ...SHORT_VIDEOS];
+    return [...hydratedLocal, ...SHORT_VIDEOS].filter(
+      (item, idx, arr) => !deleted.has(item.id) && arr.findIndex((v) => v.id === item.id) === idx
+    );
   },
 
   async addProductAndVideo(
@@ -1140,8 +1226,11 @@ export const sliveDataService = {
 
   // --- Live Streams & Studio Drafts ---
   getLiveStreamsSync(): LiveStreamItem[] {
+    const deleted = new Set(getDeletedContentIds().liveIds);
     const custom = readJson<LiveStreamItem[]>(STORAGE_KEYS.customLiveStreams, []);
-    return [...custom, ...LIVE_STREAMS];
+    return [...custom, ...LIVE_STREAMS].filter(
+      (item, idx, arr) => !deleted.has(item.id) && arr.findIndex((l) => l.id === item.id) === idx
+    );
   },
 
   async addLiveStream(
@@ -1228,9 +1317,11 @@ export const sliveDataService = {
 
   getCommentsMap(videos: ShortVideoItem[]): Record<string, VideoComment[]> {
     const saved = readJson<Record<string, VideoComment[]>>(STORAGE_KEYS.commentsMap, {});
+    const deletedKeys = new Set(getDeletedContentIds().commentKeys);
     const merged: Record<string, VideoComment[]> = {};
     for (const v of videos) {
-      merged[v.id] = saved[v.id] ?? v.initialComments;
+      const base = saved[v.id] ?? v.initialComments;
+      merged[v.id] = base.filter((c) => !deletedKeys.has(`${v.id}:${c.id}`));
     }
     return merged;
   },
@@ -1284,11 +1375,40 @@ export const sliveDataService = {
     writeJson(STORAGE_KEYS.notifPrefs, prefs);
   },
 
-  // --- Admin / Operator Account Approval & Content Moderation ---
+  // --- Admin / Operator Account Approval, Marketplace, Moderation, Audit & CSV ---
+  getAuditLogs(): OperatorAuditLogEntry[] {
+    return readJson<OperatorAuditLogEntry[]>(STORAGE_KEYS.auditLogs, []);
+  },
+
+  recordAuditLog(entry: {
+    action: OperatorAuditAction;
+    summary: string;
+    targetName?: string;
+    detail?: string;
+  }): OperatorAuditLogEntry[] {
+    const currentUser = this.getCurrentUser();
+    const actorEmail =
+      currentUser && isAdminEmail(currentUser.contact) ? ADMIN_EMAIL : ADMIN_EMAIL;
+    const item: OperatorAuditLogEntry = {
+      id: `audit-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: new Date().toISOString(),
+      actorEmail,
+      action: entry.action,
+      summary: entry.summary,
+      targetName: entry.targetName,
+      detail: entry.detail,
+    };
+    const prev = this.getAuditLogs();
+    const next = [item, ...prev].slice(0, 200);
+    writeJson(STORAGE_KEYS.auditLogs, next);
+    return next;
+  },
+
   getManagedAccounts(): SliveUser[] {
     const registered = readJson<SliveUser[]>(STORAGE_KEYS.registeredUsers, []);
     const activeUser = readJson<SliveUser | null>(STORAGE_KEYS.user, null);
     const overrides = readJson<Record<string, AccountOverride>>(STORAGE_KEYS.accountOverrides, {});
+    const deletedAccounts = getDeletedAccountIds();
 
     const combined: SliveUser[] = [];
     const seenIds = new Set<string>();
@@ -1299,6 +1419,7 @@ export const sliveDataService = {
       const normContact = u.contact.trim().toLowerCase();
       const normPhone = normalizePhoneNumber(u.phone || u.contact);
       if (u.role === 'admin' || isAdminEmail(normContact)) return;
+      if (deletedAccounts.has(u.id)) return;
       if (u.id.startsWith('seed-') && u.id !== VINANA_SEED_ACCOUNT.id) return;
       if (u.id === 'google-seller-pilot' || u.id === 'google-buyer-pilot') return;
       if (seenIds.has(u.id)) return;
@@ -1333,6 +1454,7 @@ export const sliveDataService = {
       moderationNote?: string;
     }
   ): SliveUser[] {
+    const targetAcc = this.getManagedAccounts().find((a) => a.id === userId);
     const overrides = readJson<Record<string, AccountOverride>>(STORAGE_KEYS.accountOverrides, {});
     overrides[userId] = {
       approvalStatus: patch.approvalStatus,
@@ -1364,7 +1486,338 @@ export const sliveDataService = {
       });
     }
 
+    const actionType: OperatorAuditAction =
+      patch.approvalStatus === 'suspended'
+        ? 'suspend_account'
+        : patch.verified
+        ? 'approve_verify'
+        : 'approve_basic';
+    const actionLabel =
+      patch.approvalStatus === 'suspended'
+        ? 'Menangguhkan / membekukan akun'
+        : patch.verified
+        ? 'Menyetujui & memverifikasi akun'
+        : 'Menyetujui akun (tanpa verifikasi lencana)';
+
+    this.recordAuditLog({
+      action: actionType,
+      summary: `${actionLabel}: ${targetAcc?.name ?? userId}`,
+      targetName: targetAcc?.name ?? userId,
+      detail: patch.moderationNote?.trim() || undefined,
+    });
+
     return this.getManagedAccounts();
+  },
+
+  async deleteUserAccount(userId: string): Promise<{
+    accounts: SliveUser[];
+    products: UmkmProduct[];
+    videos: ShortVideoItem[];
+    liveStreams: LiveStreamItem[];
+    commentsByVideo: Record<string, VideoComment[]>;
+    moderationState: ContentModerationState;
+  }> {
+    const activeOperator = this.getCurrentUser();
+    if (!isAdminUser(activeOperator)) {
+      throw new Error('Hanya administrator resmi SLive yang dapat menghapus akun.');
+    }
+
+    const allRegistered = readJson<SliveUser[]>(STORAGE_KEYS.registeredUsers, []);
+    const managed = this.getManagedAccounts();
+    const target =
+      managed.find((a) => a.id === userId) ?? allRegistered.find((a) => a.id === userId);
+
+    if (
+      userId === 'admin-smessaging' ||
+      target?.role === 'admin' ||
+      isAdminEmail(target?.contact)
+    ) {
+      throw new Error(
+        `Akun administrator resmi (${ADMIN_EMAIL}) dilindungi dan tidak dapat dihapus.`
+      );
+    }
+
+    // 1. Mark account deleted & purge from registeredUsers / overrides / active user if matching
+    const deletedAccountSet = getDeletedAccountIds();
+    deletedAccountSet.add(userId);
+    writeJson(STORAGE_KEYS.deletedAccountIds, Array.from(deletedAccountSet));
+
+    writeJson(
+      STORAGE_KEYS.registeredUsers,
+      allRegistered.filter((u) => u.id !== userId)
+    );
+
+    const overrides = readJson<Record<string, AccountOverride>>(STORAGE_KEYS.accountOverrides, {});
+    delete overrides[userId];
+    writeJson(STORAGE_KEYS.accountOverrides, overrides);
+
+    if (activeOperator?.id === userId) {
+      try {
+        window.localStorage.removeItem(STORAGE_KEYS.user);
+      } catch {
+        // Ignore storage error
+      }
+    }
+
+    // Helper to match content belonging to the deleted user
+    const targetNameLower = target?.name.trim().toLowerCase() || '';
+    const targetHandleLower = target?.username.trim().toLowerCase() || '';
+    const isVinanaSeed = userId === VINANA_SEED_ACCOUNT.id;
+
+    const deletedContent = getDeletedContentIds();
+    const mod = this.getModerationState();
+    const marketplaceOv = getMarketplaceOverrides();
+
+    // 2. Delete products owned by user
+    const allCurrentProducts = this.getProductsSync();
+    const ownedProductIds = new Set<string>();
+    for (const p of allCurrentProducts) {
+      const storeLower = p.storeName.trim().toLowerCase();
+      const ownerLower = (p.ownerName ?? '').trim().toLowerCase();
+      const matchesUser =
+        p.createdByUserId === userId ||
+        (isVinanaSeed && p.id.startsWith('prod-vinana')) ||
+        (Boolean(targetNameLower) &&
+          (storeLower === targetNameLower || ownerLower === targetNameLower));
+      if (matchesUser) {
+        ownedProductIds.add(p.id);
+        deletedContent.productIds.push(p.id);
+        delete marketplaceOv[p.id];
+        delete mod.hiddenProductIds[p.id];
+        delete mod.flaggedProductIds[p.id];
+        delete mod.notes[`product:${p.id}`];
+      }
+    }
+    const customProducts = readJson<UmkmProduct[]>(STORAGE_KEYS.customProducts, []);
+    writeJson(
+      STORAGE_KEYS.customProducts,
+      customProducts.filter((p) => !ownedProductIds.has(p.id) && p.createdByUserId !== userId)
+    );
+    writeJson(STORAGE_KEYS.marketplaceOverrides, marketplaceOv);
+
+    // 3. Delete videos owned by user (and IndexedDB blobs + comments/likes/saves)
+    const allCurrentVideos = this.getVideosSync();
+    const ownedVideoIds = new Set<string>();
+    for (const v of allCurrentVideos) {
+      const storeLower = v.storeName.trim().toLowerCase();
+      const creatorLower = v.creatorName.trim().toLowerCase();
+      const handleLower = v.creatorHandle.trim().toLowerCase();
+      const matchesUser =
+        v.createdByUserId === userId ||
+        (isVinanaSeed && v.id.startsWith('vid-vinana')) ||
+        (Boolean(targetNameLower) &&
+          (storeLower === targetNameLower || creatorLower === targetNameLower)) ||
+        (Boolean(targetHandleLower) && handleLower === targetHandleLower);
+      if (matchesUser) {
+        ownedVideoIds.add(v.id);
+        deletedContent.videoIds.push(v.id);
+        delete mod.hiddenVideoIds[v.id];
+        delete mod.flaggedVideoIds[v.id];
+        delete mod.notes[`video:${v.id}`];
+      }
+    }
+    const customVideos = readJson<ShortVideoItem[]>(STORAGE_KEYS.customVideos, []);
+    for (const cv of customVideos) {
+      if (ownedVideoIds.has(cv.id) || cv.createdByUserId === userId) {
+        ownedVideoIds.add(cv.id);
+        if (cv.idbVideoKey) {
+          await deleteVideoBlob(cv.idbVideoKey);
+        }
+      }
+    }
+    writeJson(
+      STORAGE_KEYS.customVideos,
+      customVideos.filter((v) => !ownedVideoIds.has(v.id) && v.createdByUserId !== userId)
+    );
+
+    const commentsMap = readJson<Record<string, VideoComment[]>>(STORAGE_KEYS.commentsMap, {});
+    const likedMap = readJson<Record<string, boolean>>(STORAGE_KEYS.likedIds, {});
+    const savedMap = readJson<Record<string, boolean>>(STORAGE_KEYS.savedIds, {});
+    for (const vidId of ownedVideoIds) {
+      delete commentsMap[vidId];
+      delete likedMap[vidId];
+      delete savedMap[vidId];
+    }
+    writeJson(STORAGE_KEYS.commentsMap, commentsMap);
+    writeJson(STORAGE_KEYS.likedIds, likedMap);
+    writeJson(STORAGE_KEYS.savedIds, savedMap);
+
+    // 4. Delete live streams owned by user
+    const allCurrentLives = this.getLiveStreamsSync();
+    const ownedLiveIds = new Set<string>();
+    for (const l of allCurrentLives) {
+      const storeLower = l.storeName.trim().toLowerCase();
+      const hostLower = l.hostName.trim().toLowerCase();
+      const matchesUser =
+        (isVinanaSeed && l.id === 'live-vinana') ||
+        (Boolean(targetNameLower) &&
+          (storeLower === targetNameLower || hostLower === targetNameLower)) ||
+        ownedProductIds.has(l.pinnedProductId);
+      if (matchesUser) {
+        ownedLiveIds.add(l.id);
+        deletedContent.liveIds.push(l.id);
+        delete mod.hiddenLiveIds[l.id];
+        delete mod.flaggedLiveIds[l.id];
+        delete mod.notes[`live:${l.id}`];
+      }
+    }
+    const customLives = readJson<LiveStreamItem[]>(STORAGE_KEYS.customLiveStreams, []);
+    writeJson(
+      STORAGE_KEYS.customLiveStreams,
+      customLives.filter((l) => !ownedLiveIds.has(l.id))
+    );
+
+    saveDeletedContentIds(deletedContent);
+    writeJson(STORAGE_KEYS.moderationState, mod);
+
+    // Best-effort Firestore delete
+    const fb = await getFirebaseRuntime();
+    if (fb) {
+      try {
+        await withTimeout(
+          fb.firestoreMod.deleteDoc(fb.firestoreMod.doc(fb.db, SLIVE_COLLECTIONS.users, userId)),
+          1500
+        );
+        for (const pid of ownedProductIds) {
+          await withTimeout(
+            fb.firestoreMod.deleteDoc(
+              fb.firestoreMod.doc(fb.db, SLIVE_COLLECTIONS.products, pid)
+            ),
+            1200
+          );
+        }
+        for (const vid of ownedVideoIds) {
+          await withTimeout(
+            fb.firestoreMod.deleteDoc(fb.firestoreMod.doc(fb.db, SLIVE_COLLECTIONS.videos, vid)),
+            1200
+          );
+        }
+      } catch {
+        // Ignore Firestore errors when offline or rules restrict deletion
+      }
+    }
+
+    this.recordAuditLog({
+      action: 'delete_account',
+      summary: `Menghapus permanen akun ${target?.name ?? userId} beserta kontennya`,
+      targetName: target?.name ?? userId,
+      detail: `${ownedProductIds.size} produk, ${ownedVideoIds.size} video, ${ownedLiveIds.size} live ikut dihapus`,
+    });
+
+    const nextVideos = this.getVideosSync();
+    return {
+      accounts: this.getManagedAccounts(),
+      products: this.getProductsSync(),
+      videos: nextVideos,
+      liveStreams: this.getLiveStreamsSync(),
+      commentsByVideo: this.getCommentsMap(nextVideos),
+      moderationState: mod,
+    };
+  },
+
+  updateProductMarketplaceMeta(
+    productId: string,
+    productName: string,
+    patch: MarketplaceProductOverride
+  ): UmkmProduct[] {
+    const overrides = getMarketplaceOverrides();
+    overrides[productId] = {
+      ...(overrides[productId] ?? {}),
+      ...patch,
+    };
+    writeJson(STORAGE_KEYS.marketplaceOverrides, overrides);
+
+    const customProducts = readJson<UmkmProduct[]>(STORAGE_KEYS.customProducts, []);
+    const nextCustom = customProducts.map((p) =>
+      p.id === productId
+        ? {
+            ...p,
+            featured: patch.featured !== undefined ? patch.featured : p.featured,
+            halalVerified:
+              patch.halalVerified !== undefined ? patch.halalVerified : p.halalVerified,
+            category: patch.category ?? p.category,
+            halalId: patch.halalId !== undefined ? patch.halalId : p.halalId,
+            pirtNumber: patch.pirtNumber !== undefined ? patch.pirtNumber : p.pirtNumber,
+          }
+        : p
+    );
+    writeJson(STORAGE_KEYS.customProducts, nextCustom);
+
+    if (patch.featured !== undefined) {
+      this.recordAuditLog({
+        action: 'feature_product',
+        summary: patch.featured
+          ? `Menjadikan produk unggulan: ${productName}`
+          : `Melepas status unggulan: ${productName}`,
+        targetName: productName,
+      });
+    } else if (patch.halalVerified !== undefined) {
+      this.recordAuditLog({
+        action: 'verify_halal_pirt',
+        summary: patch.halalVerified
+          ? `Memverifikasi Halal / P-IRT produk: ${productName}`
+          : `Mencabut verifikasi Halal / P-IRT: ${productName}`,
+        targetName: productName,
+      });
+    } else if (patch.category) {
+      this.recordAuditLog({
+        action: 'update_product_category',
+        summary: `Mengubah kategori ${productName} ke ${patch.category}`,
+        targetName: productName,
+      });
+    }
+
+    return this.getProductsSync();
+  },
+
+  async deleteProductPermanently(
+    productId: string,
+    productName: string
+  ): Promise<{ products: UmkmProduct[]; moderationState: ContentModerationState }> {
+    const customProducts = readJson<UmkmProduct[]>(STORAGE_KEYS.customProducts, []);
+    writeJson(
+      STORAGE_KEYS.customProducts,
+      customProducts.filter((p) => p.id !== productId)
+    );
+
+    const deleted = getDeletedContentIds();
+    deleted.productIds.push(productId);
+    saveDeletedContentIds(deleted);
+
+    const overrides = getMarketplaceOverrides();
+    delete overrides[productId];
+    writeJson(STORAGE_KEYS.marketplaceOverrides, overrides);
+
+    const mod = this.getModerationState();
+    delete mod.hiddenProductIds[productId];
+    delete mod.flaggedProductIds[productId];
+    delete mod.notes[`product:${productId}`];
+    writeJson(STORAGE_KEYS.moderationState, mod);
+
+    const fb = await getFirebaseRuntime();
+    if (fb) {
+      try {
+        await withTimeout(
+          fb.firestoreMod.deleteDoc(
+            fb.firestoreMod.doc(fb.db, SLIVE_COLLECTIONS.products, productId)
+          ),
+          1500
+        );
+      } catch {
+        // Ignore Firestore offline/permission fallback
+      }
+    }
+
+    this.recordAuditLog({
+      action: 'delete_product',
+      summary: `Menghapus permanen produk dari Marketplace: ${productName}`,
+      targetName: productName,
+    });
+
+    return {
+      products: this.getProductsSync(),
+      moderationState: mod,
+    };
   },
 
   getModerationState(): ContentModerationState {
@@ -1373,21 +1826,32 @@ export const sliveDataService = {
       hiddenVideoIds: saved.hiddenVideoIds ?? {},
       hiddenLiveIds: saved.hiddenLiveIds ?? {},
       hiddenProductIds: saved.hiddenProductIds ?? {},
+      hiddenCommentKeys: saved.hiddenCommentKeys ?? {},
+      flaggedVideoIds: saved.flaggedVideoIds ?? {},
+      flaggedLiveIds: saved.flaggedLiveIds ?? {},
+      flaggedProductIds: saved.flaggedProductIds ?? {},
+      flaggedCommentKeys: saved.flaggedCommentKeys ?? {},
       notes: saved.notes ?? {},
     };
   },
 
   setContentVisibility(
-    kind: 'video' | 'live' | 'product',
+    kind: 'video' | 'live' | 'product' | 'comment',
     id: string,
     hidden: boolean,
-    note?: string
+    note?: string,
+    title?: string
   ): ContentModerationState {
     const current = this.getModerationState();
     const next: ContentModerationState = {
       hiddenVideoIds: { ...current.hiddenVideoIds },
       hiddenLiveIds: { ...current.hiddenLiveIds },
       hiddenProductIds: { ...current.hiddenProductIds },
+      hiddenCommentKeys: { ...current.hiddenCommentKeys },
+      flaggedVideoIds: { ...current.flaggedVideoIds },
+      flaggedLiveIds: { ...current.flaggedLiveIds },
+      flaggedProductIds: { ...current.flaggedProductIds },
+      flaggedCommentKeys: { ...current.flaggedCommentKeys },
       notes: { ...current.notes },
     };
 
@@ -1397,9 +1861,12 @@ export const sliveDataService = {
     } else if (kind === 'live') {
       if (hidden) next.hiddenLiveIds[id] = true;
       else delete next.hiddenLiveIds[id];
-    } else {
+    } else if (kind === 'product') {
       if (hidden) next.hiddenProductIds[id] = true;
       else delete next.hiddenProductIds[id];
+    } else {
+      if (hidden) next.hiddenCommentKeys[id] = true;
+      else delete next.hiddenCommentKeys[id];
     }
 
     const noteKey = `${kind}:${id}`;
@@ -1410,6 +1877,295 @@ export const sliveDataService = {
     }
 
     writeJson(STORAGE_KEYS.moderationState, next);
+
+    this.recordAuditLog({
+      action: hidden ? 'takedown_content' : 'restore_content',
+      summary: hidden
+        ? `Takedown PSE (${kind}): ${title || id}`
+        : `Memulihkan konten (${kind}): ${title || id}`,
+      targetName: title || id,
+      detail: note?.trim() || undefined,
+    });
+
     return next;
+  },
+
+  setContentFlagged(
+    kind: 'video' | 'live' | 'product' | 'comment',
+    id: string,
+    flagged: boolean,
+    note?: string,
+    title?: string
+  ): ContentModerationState {
+    const current = this.getModerationState();
+    const next: ContentModerationState = {
+      hiddenVideoIds: { ...current.hiddenVideoIds },
+      hiddenLiveIds: { ...current.hiddenLiveIds },
+      hiddenProductIds: { ...current.hiddenProductIds },
+      hiddenCommentKeys: { ...current.hiddenCommentKeys },
+      flaggedVideoIds: { ...current.flaggedVideoIds },
+      flaggedLiveIds: { ...current.flaggedLiveIds },
+      flaggedProductIds: { ...current.flaggedProductIds },
+      flaggedCommentKeys: { ...current.flaggedCommentKeys },
+      notes: { ...current.notes },
+    };
+
+    if (kind === 'video') {
+      if (flagged) next.flaggedVideoIds[id] = true;
+      else delete next.flaggedVideoIds[id];
+    } else if (kind === 'live') {
+      if (flagged) next.flaggedLiveIds[id] = true;
+      else delete next.flaggedLiveIds[id];
+    } else if (kind === 'product') {
+      if (flagged) next.flaggedProductIds[id] = true;
+      else delete next.flaggedProductIds[id];
+    } else {
+      if (flagged) next.flaggedCommentKeys[id] = true;
+      else delete next.flaggedCommentKeys[id];
+    }
+
+    const noteKey = `${kind}:${id}`;
+    if (flagged && note?.trim()) {
+      next.notes[noteKey] = note.trim();
+    }
+
+    writeJson(STORAGE_KEYS.moderationState, next);
+
+    this.recordAuditLog({
+      action: flagged ? 'flag_content' : 'unflag_content',
+      summary: flagged
+        ? `Menandai konten dilaporkan (${kind}): ${title || id}`
+        : `Menghapus tanda laporan (${kind}): ${title || id}`,
+      targetName: title || id,
+      detail: note?.trim() || undefined,
+    });
+
+    return next;
+  },
+
+  async deleteContentPermanently(
+    kind: 'video' | 'live' | 'product' | 'comment',
+    id: string,
+    title?: string
+  ): Promise<{
+    products: UmkmProduct[];
+    videos: ShortVideoItem[];
+    liveStreams: LiveStreamItem[];
+    commentsByVideo: Record<string, VideoComment[]>;
+    moderationState: ContentModerationState;
+  }> {
+    if (kind === 'product') {
+      await this.deleteProductPermanently(id, title || id);
+      const nextVideos = this.getVideosSync();
+      return {
+        products: this.getProductsSync(),
+        videos: nextVideos,
+        liveStreams: this.getLiveStreamsSync(),
+        commentsByVideo: this.getCommentsMap(nextVideos),
+        moderationState: this.getModerationState(),
+      };
+    }
+
+    const deleted = getDeletedContentIds();
+    const mod = this.getModerationState();
+
+    if (kind === 'video') {
+      const customVideos = readJson<ShortVideoItem[]>(STORAGE_KEYS.customVideos, []);
+      const targetCustom = customVideos.find((v) => v.id === id);
+      if (targetCustom?.idbVideoKey) {
+        await deleteVideoBlob(targetCustom.idbVideoKey);
+      }
+      writeJson(
+        STORAGE_KEYS.customVideos,
+        customVideos.filter((v) => v.id !== id)
+      );
+      deleted.videoIds.push(id);
+      delete mod.hiddenVideoIds[id];
+      delete mod.flaggedVideoIds[id];
+      delete mod.notes[`video:${id}`];
+
+      const commentsMap = readJson<Record<string, VideoComment[]>>(STORAGE_KEYS.commentsMap, {});
+      delete commentsMap[id];
+      writeJson(STORAGE_KEYS.commentsMap, commentsMap);
+
+      const fb = await getFirebaseRuntime();
+      if (fb) {
+        try {
+          await withTimeout(
+            fb.firestoreMod.deleteDoc(fb.firestoreMod.doc(fb.db, SLIVE_COLLECTIONS.videos, id)),
+            1500
+          );
+        } catch {
+          // Ignore offline/permission errors
+        }
+      }
+    } else if (kind === 'live') {
+      const customLives = readJson<LiveStreamItem[]>(STORAGE_KEYS.customLiveStreams, []);
+      writeJson(
+        STORAGE_KEYS.customLiveStreams,
+        customLives.filter((l) => l.id !== id)
+      );
+      deleted.liveIds.push(id);
+      delete mod.hiddenLiveIds[id];
+      delete mod.flaggedLiveIds[id];
+      delete mod.notes[`live:${id}`];
+    } else if (kind === 'comment') {
+      // id format: `${videoId}:${commentId}`
+      const sepIndex = id.indexOf(':');
+      if (sepIndex > 0) {
+        const videoId = id.slice(0, sepIndex);
+        const commentId = id.slice(sepIndex + 1);
+        const commentsMap = readJson<Record<string, VideoComment[]>>(STORAGE_KEYS.commentsMap, {});
+        if (commentsMap[videoId]) {
+          commentsMap[videoId] = commentsMap[videoId].filter((c) => c.id !== commentId);
+          writeJson(STORAGE_KEYS.commentsMap, commentsMap);
+        }
+      }
+      deleted.commentKeys.push(id);
+      delete mod.hiddenCommentKeys[id];
+      delete mod.flaggedCommentKeys[id];
+      delete mod.notes[`comment:${id}`];
+    }
+
+    saveDeletedContentIds(deleted);
+    writeJson(STORAGE_KEYS.moderationState, mod);
+
+    this.recordAuditLog({
+      action: 'delete_content',
+      summary: `Menghapus permanen ${kind}: ${title || id}`,
+      targetName: title || id,
+    });
+
+    const nextVideos = this.getVideosSync();
+    return {
+      products: this.getProductsSync(),
+      videos: nextVideos,
+      liveStreams: this.getLiveStreamsSync(),
+      commentsByVideo: this.getCommentsMap(nextVideos),
+      moderationState: mod,
+    };
+  },
+
+  async changeAdminPassword(input: {
+    currentPassword: string;
+    newPassword: string;
+  }): Promise<void> {
+    const activeOperator = this.getCurrentUser();
+    if (!isAdminUser(activeOperator)) {
+      throw new Error('Hanya administrator resmi yang dapat mengubah kata sandi admin.');
+    }
+
+    const currentPass = input.currentPassword.trim();
+    const nextPass = input.newPassword.trim();
+    if (nextPass.length < 6) {
+      throw new Error('Kata sandi baru minimal 6 karakter.');
+    }
+
+    const existingCred = readJson<StoredAdminCredential | null>(
+      STORAGE_KEYS.adminCredentialHash,
+      null
+    );
+    const envPass = (import.meta.env.VITE_ADMIN_PASSWORD as string | undefined)?.trim();
+
+    let currentVerified = false;
+    if (existingCred?.salt && existingCred?.hash) {
+      const candidateHash = await computeSaltedHash(currentPass, existingCred.salt);
+      currentVerified = constantTimeEqual(candidateHash, existingCred.hash);
+    } else if (envPass) {
+      currentVerified = constantTimeEqual(currentPass, envPass);
+    }
+
+    const fb = await getFirebaseRuntime();
+    if (!currentVerified && fb) {
+      try {
+        await withTimeout(
+          fb.authMod.signInWithEmailAndPassword(fb.auth, ADMIN_EMAIL, currentPass),
+          2500
+        );
+        currentVerified = true;
+      } catch {
+        currentVerified = false;
+      }
+    }
+
+    if (!currentVerified) {
+      throw new Error('Kata sandi admin saat ini tidak sesuai.');
+    }
+
+    if (fb && fb.auth.currentUser && isAdminEmail(fb.auth.currentUser.email)) {
+      try {
+        await withTimeout(fb.authMod.updatePassword(fb.auth.currentUser, nextPass), 2500);
+      } catch {
+        // Persist salted hash locally if Firebase re-auth is unavailable
+      }
+    }
+
+    const newSalt = generateSaltHex();
+    const newHash = await computeSaltedHash(nextPass, newSalt);
+    writeJson(STORAGE_KEYS.adminCredentialHash, { salt: newSalt, hash: newHash });
+
+    this.recordAuditLog({
+      action: 'change_admin_password',
+      summary: `Kata sandi operator ${ADMIN_EMAIL} berhasil diperbarui`,
+      targetName: ADMIN_EMAIL,
+    });
+  },
+
+  buildUmkmCsv(accounts: SliveUser[], products: UmkmProduct[]): string {
+    const headers = [
+      'ID Akun',
+      'Nama / Toko',
+      'Username',
+      'Peran',
+      'Status Persetujuan',
+      'Terverifikasi',
+      'Kontak Email/WhatsApp',
+      'Nomor Telepon',
+      'Kota Kepri',
+      'Handle SMessaging',
+      'Nomor Halal',
+      'Nomor P-IRT',
+      'Jumlah Produk',
+      'Tanggal Daftar',
+      'Catatan Operator',
+    ];
+
+    const rows = accounts.map((acc) => {
+      const nameLower = acc.name.trim().toLowerCase();
+      const productCount = products.filter(
+        (p) =>
+          p.createdByUserId === acc.id ||
+          p.storeName.trim().toLowerCase() === nameLower ||
+          (acc.id === VINANA_SEED_ACCOUNT.id && p.id.startsWith('prod-vinana'))
+      ).length;
+
+      return [
+        acc.id,
+        acc.name,
+        acc.username,
+        acc.role === 'seller' ? 'Penjual UMKM' : 'Pembeli',
+        acc.approvalStatus ?? 'pending',
+        acc.verified ? 'Ya' : 'Belum',
+        acc.contact,
+        acc.phone || '-',
+        acc.city,
+        acc.smessagingHandle || '-',
+        acc.halalId || '-',
+        acc.pirtNumber || '-',
+        productCount,
+        acc.createdAt || '-',
+        acc.moderationNote || '-',
+      ]
+        .map(escapeCsvCell)
+        .join(',');
+    });
+
+    this.recordAuditLog({
+      action: 'export_csv',
+      summary: `Mengekspor rekap daftar UMKM (.CSV) berisi ${accounts.length} akun`,
+      targetName: 'Daftar UMKM SLive',
+    });
+
+    return `\uFEFF${[headers.map(escapeCsvCell).join(','), ...rows].join('\r\n')}`;
   },
 };

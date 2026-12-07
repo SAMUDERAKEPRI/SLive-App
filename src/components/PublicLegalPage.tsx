@@ -62,7 +62,11 @@ export function PublicLegalPage({
           <article className="rounded-3xl bg-[#131924] border border-white/[0.08] p-6 sm:p-8 space-y-5">
             <div className="flex items-center gap-2 text-xs font-semibold text-[#06B6D4]">
               <ShieldCheck className="w-4 h-4 shrink-0" />
-              <span>PT Media Samudera Kepri · PSE Official Policy</span>
+              <span>
+                {lang === 'en'
+                  ? 'Official Platform of PT Media Samudera Kepri (SLive v1.0.0) · PSE Policy'
+                  : 'Platform Resmi PT Media Samudera Kepri (SLive v1.0.0) · Kebijakan PSE'}
+              </span>
             </div>
 
             <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
@@ -146,7 +150,9 @@ export function PublicLegalPage({
           <article className="rounded-3xl bg-[#131924] border border-white/[0.08] p-6 sm:p-8 space-y-5">
             <div className="flex items-center gap-2 text-xs font-semibold text-rose-300">
               <Trash2 className="w-4 h-4 shrink-0" />
-              <span>Google Play Data Deletion Compliance · SLive</span>
+              <span>
+                Google Play Data Deletion Compliance · PT Media Samudera Kepri (SLive v1.0.0)
+              </span>
             </div>
 
             <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">

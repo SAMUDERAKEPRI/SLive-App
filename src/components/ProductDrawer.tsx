@@ -282,13 +282,18 @@ export function ProductDrawer({
               </span>
             </div>
 
-            {(product.halalId || displayPirt) && (
+            {(product.halalVerified === true ||
+              (product.halalVerified !== false && (product.halalId || displayPirt))) && (
               <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                {product.halalId && (
+                {(product.halalId || product.halalVerified === true) && (
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 font-medium">
                     <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     <span className="truncate">
-                      {t.badges.halalIndonesia} ({product.halalId})
+                      {product.halalId
+                        ? `${t.badges.halalIndonesia} (${product.halalId})`
+                        : lang === 'en'
+                        ? 'Halal / P-IRT Verified by SLive'
+                        : 'Halal & P-IRT Terverifikasi SLive'}
                     </span>
                   </span>
                 )}
