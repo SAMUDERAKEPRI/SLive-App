@@ -1,30 +1,47 @@
-name: Deploy SLive to Firebase Hosting
-
-on:
-  push:
-    branches:
-      - main
-
-jobs:
-  build_and_deploy:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - run: npm install --legacy-peer-deps && npm run build
-        env:
-          VITE_FIREBASE_API_KEY: "AIzaSyBR8RiVazO-epI-7oI0Nntbp3BOgDr8pQU"
-          VITE_FIREBASE_AUTH_DOMAIN: "com-samuderakepri.firebaseapp.com"
-          VITE_FIREBASE_PROJECT_ID: "com-samuderakepri"
-          VITE_FIREBASE_STORAGE_BUCKET: "com-samuderakepri.firebasestorage.app"
-          VITE_FIREBASE_MESSAGING_SENDER_ID: "741424200805"
-          VITE_FIREBASE_APP_ID: "1:741424200805:web:9816b5763748dafee35a8c"
-      - uses: FirebaseExtended/action-hosting-deploy@v0
-        with:
-          repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_COM_SAMUDERAKEPRI }}
-          channelId: live
-          projectId: com-samuderakepri
-          target: slive
+{
+  "name": "Deploy SLive to Firebase Hosting",
+  "on": {
+    "push": {
+      "branches": [
+        "main"
+      ]
+    }
+  },
+  "jobs": {
+    "build_and_deploy": {
+      "runs-on": "ubuntu-latest",
+      "steps": [
+        {
+          "uses": "actions/checkout@v4"
+        },
+        {
+          "uses": "actions/setup-node@v4",
+          "with": {
+            "node-version": 20
+          }
+        },
+        {
+          "run": "npm install --legacy-peer-deps && npm run build",
+          "env": {
+            "VITE_FIREBASE_API_KEY": "AIzaSyBR8RiVazO-epI-7oI0Nntbp3BOgDr8pQU",
+            "VITE_FIREBASE_AUTH_DOMAIN": "com-samuderakepri.firebaseapp.com",
+            "VITE_FIREBASE_PROJECT_ID": "com-samuderakepri",
+            "VITE_FIREBASE_STORAGE_BUCKET": "com-samuderakepri.firebasestorage.app",
+            "VITE_FIREBASE_MESSAGING_SENDER_ID": "741424200805",
+            "VITE_FIREBASE_APP_ID": "1:741424200805:web:9816b5763748dafee35a8c"
+          }
+        },
+        {
+          "uses": "FirebaseExtended/action-hosting-deploy@v0",
+          "with": {
+            "repoToken": "${{ secrets.GITHUB_TOKEN }}",
+            "firebaseServiceAccount": "${{ secrets.FIREBASE_SERVICE_ACCOUNT_COM_SAMUDERAKEPRI }}",
+            "channelId": "live",
+            "projectId": "com-samuderakepri",
+            "target": "slive"
+          }
+        }
+      ]
+    }
+  }
+}
