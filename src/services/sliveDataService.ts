@@ -174,7 +174,10 @@ async function getFirebaseRuntime(): Promise<FirebaseRuntime | null> {
     };
     const app = appMod.getApps().length > 0 ? appMod.getApps()[0] : appMod.initializeApp(config);
     const auth = authMod.getAuth(app);
-    const db = firestoreMod.getFirestore(app);
+    const db = firestoreMod.getFirestore(
+      app,
+      'ai-studio-comsamuderakepri-0b70bf2e-8a80-464c-9338-1ccc0effd444'
+    );
     cachedFirebase = { app, auth, db, authMod, firestoreMod };
     return cachedFirebase;
   } catch {
