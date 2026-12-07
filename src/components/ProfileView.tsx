@@ -106,10 +106,10 @@ async function compressAvatarFile(file: File): Promise<string> {
 }
 
 const IMAGE_PRESETS = [
-  { label: 'VINANA Asin', url: '/products/1.jpg' },
-  { label: 'VINANA Manis', url: '/products/3.jpg' },
-  { label: 'Sambal Kepri', url: '/src/assets/images/umkm_sambal_gonggong_1796462497916.jpg' },
-  { label: 'Kopi Pelantar', url: '/src/assets/images/umkm_kopi_tanjungpinang_1796462499249.jpg' },
+  { label: 'VINANA Asin 250g', url: '/products/1.jpg' },
+  { label: 'VINANA Asin 500g', url: '/products/2.jpg' },
+  { label: 'VINANA Manis 250g', url: '/products/3.jpg' },
+  { label: 'VINANA Manis 500g', url: '/products/4.jpg' },
 ];
 
 export function ProfileView({

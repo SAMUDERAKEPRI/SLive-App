@@ -126,6 +126,7 @@ export interface SliveUser {
   name: string;
   username: string;
   contact: string;
+  phone?: string;
   role: UserRole;
   avatar: string;
   city: string;

@@ -17,6 +17,7 @@ import {
 import {
   LIVE_STREAMS,
   PRODUCT_CATEGORIES,
+  SMESSAGING_URL,
   buildSmessagingMessage,
   buildSmessagingUrl,
   formatCurrency,
@@ -59,14 +60,14 @@ export function LiveGrid({
   onToggleDataSaver,
   onOpenSmessaging,
 }: LiveGridProps) {
-  const resolvedStreams = streams && streams.length > 0 ? streams : LIVE_STREAMS;
+  const resolvedStreams = streams ?? LIVE_STREAMS;
   const [selectedCategory, setSelectedCategory] = useState<ProductCategory>('Semua');
   const [activeStreamId, setActiveStreamId] = useState<string | null>(null);
   const [isMuted, setIsMuted] = useState(defaultMuted);
   const [autoplayBlockedMuted, setAutoplayBlockedMuted] = useState(false);
   const [videoError, setVideoError] = useState(false);
   const [pinnedProductId, setPinnedProductId] = useState<string>(
-    resolvedStreams[0]?.pinnedProductId || LIVE_STREAMS[0].pinnedProductId
+    resolvedStreams[0]?.pinnedProductId || LIVE_STREAMS[0]?.pinnedProductId || ''
   );
   const [viewerOffset, setViewerOffset] = useState(0);
   const [cheersCount, setCheersCount] = useState(284);
@@ -91,7 +92,30 @@ export function LiveGrid({
   const lt = t.live;
   const catLabels = CATEGORY_LABELS[lang];
 
-  const resolveProduct = (id: string) => products.find((p) => p.id === id) ?? products[0];
+  const resolveProduct = (id: string, fallbackStream?: LiveStreamItem): UmkmProduct => {
+    const matched = products.find((p) => p.id === id) ?? products[0];
+    if (matched) return matched;
+    return {
+      id: id || 'umkm-product',
+      name: fallbackStream?.title ?? 'Produk UMKM Kepri',
+      nameEn: fallbackStream?.titleEn ?? 'Kepri MSME Product',
+      price: 25000,
+      storeName: fallbackStream?.storeName ?? 'UMKM SLive',
+      ownerName: fallbackStream?.hostName,
+      storeAvatar: fallbackStream?.storeAvatar,
+      storeLocation: fallbackStream?.location ?? 'Kepulauan Riau',
+      verified: Boolean(fallbackStream?.verified),
+      category: fallbackStream?.category ?? 'Kuliner Kepri',
+      soldCount: 0,
+      rating: '5.0',
+      stock: 1,
+      weight: '250g',
+      image: fallbackStream?.posterImage ?? '/products/1.jpg',
+      description: '',
+      descriptionEn: '',
+      smessagingUrl: SMESSAGING_URL,
+    };
+  };
 
   const filteredStreams = useMemo(() => {
     if (selectedCategory === 'Semua') return resolvedStreams;
@@ -245,9 +269,9 @@ export function LiveGrid({
     setChatInput('');
   };
 
-  const activePinnedProduct = activeStream ? resolveProduct(pinnedProductId) : null;
+  const activePinnedProduct = activeStream ? resolveProduct(pinnedProductId, activeStream) : null;
   const activeBasketProducts = activeStream
-    ? activeStream.basketProductIds.map((id) => resolveProduct(id))
+    ? activeStream.basketProductIds.map((id) => resolveProduct(id, activeStream))
     : [];
   const activeMessages = activeStream ? (chatByStream[activeStream.id] ?? []) : [];
   const effectiveMuted = isMuted || autoplayBlockedMuted;
@@ -321,8 +345,8 @@ export function LiveGrid({
       {filteredStreams.length > 0 ? (
         <div className="mt-4 md:mt-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-4 lg:gap-5">
           {filteredStreams.map((stream) => {
-            const streamPinned = resolveProduct(stream.pinnedProductId);
-            const streamBasket = stream.basketProductIds.map((id) => resolveProduct(id));
+            const streamPinned = resolveProduct(stream.pinnedProductId, stream);
+            const streamBasket = stream.basketProductIds.map((id) => resolveProduct(id, stream));
             const titleText = lang === 'en' ? stream.titleEn : stream.title;
             const catText = catLabels[stream.category];
 

@@ -299,7 +299,7 @@ export function UserGuideView({ lang, onBack, onNavigateTab }: UserGuideViewProp
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.06] text-[11px] text-white tabular-nums">
                   <Eye className="w-3 h-3" /> 342
                 </span>
-                <span className="text-xs font-semibold text-white">Batik Gonggong &amp; VINANA</span>
+                <span className="text-xs font-semibold text-white">VINANA Chips</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="px-2.5 py-1 rounded-lg bg-teal-400 text-[#051314] text-[11px] font-bold inline-flex items-center gap-1">

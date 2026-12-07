@@ -608,7 +608,9 @@ export function AdminOperatorView({
             <div className="mt-2 h-2 rounded-full bg-[#0B0F17] overflow-hidden">
               <div
                 className="h-full rounded-full bg-[#10B981] transition-all"
-                style={{ width: `${Math.max(4, stats.targetPct)}%` }}
+                style={{
+                  width: `${stats.activeUmkmCount === 0 ? 0 : Math.max(2, stats.targetPct)}%`,
+                }}
               />
             </div>
             <p className="mt-1.5 text-[11px] text-slate-400 truncate">
@@ -1038,7 +1040,9 @@ export function AdminOperatorView({
               <div className="h-2.5 rounded-full bg-[#0B0F17] overflow-hidden">
                 <div
                   className="h-full rounded-full bg-gradient-to-r from-[#10B981] to-[#06B6D4] transition-all"
-                  style={{ width: `${Math.max(4, stats.targetPct)}%` }}
+                  style={{
+                    width: `${stats.activeUmkmCount === 0 ? 0 : Math.max(2, stats.targetPct)}%`,
+                  }}
                 />
               </div>
             </div>

@@ -57,7 +57,7 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
     try {
       const user = await sliveDataService.loginWithCredentials({
         contact: contact.trim() || 'umkm.kepri@slive.id',
-        password: typingAdminEmail ? password : password || 'slive123',
+        password,
       });
       onSuccess(user);
       onClose();

@@ -67,134 +67,36 @@ type AccountOverride = {
   moderationNote?: string;
 };
 
-const SEED_OPERATOR_ACCOUNTS: SliveUser[] = [
-  {
-    id: 'seed-pending-1',
-    name: 'Kerupuk Atom Natuna Mak Cik',
-    username: '@kerupukatom.natuna',
-    contact: '0812-7701-4410',
-    role: 'seller',
-    avatar: VINANA_AVATAR,
-    city: 'Ranai, Natuna',
-    verified: false,
-    following: 18,
-    followers: 142,
-    totalLikes: 380,
-    smessagingHandle: 'kerupukatom.natuna',
-    approvalStatus: 'pending',
-    halalId: 'ID2111001928401',
-    pirtNumber: 'P-IRT 2062103010112-28',
-    createdAt: '2026-06-14T08:15:00Z',
-    provider: 'whatsapp_email',
-  },
-  {
-    id: 'seed-pending-2',
-    name: 'Batik Gonggong Pesisir',
-    username: '@batikgonggong.tpi',
-    contact: 'batik.gonggong@kepri.id',
-    role: 'seller',
-    avatar: VINANA_AVATAR,
-    city: 'Tanjungpinang, Kepri',
-    verified: false,
-    following: 24,
-    followers: 96,
-    totalLikes: 215,
-    smessagingHandle: 'batikgonggong.tpi',
-    approvalStatus: 'pending',
-    createdAt: '2026-06-14T09:40:00Z',
-    provider: 'whatsapp_email',
-  },
-  {
-    id: 'seed-pending-3',
-    name: 'Rizky Pratama',
-    username: '@rizky.batam',
-    contact: 'rizky.pratama@gmail.com',
-    role: 'buyer',
-    avatar: VINANA_AVATAR,
-    city: 'Batam Centre, Batam',
-    verified: false,
-    following: 15,
-    followers: 12,
-    totalLikes: 64,
-    smessagingHandle: 'rizky.batam',
-    approvalStatus: 'pending',
-    createdAt: '2026-06-14T10:05:00Z',
-    provider: 'google',
-  },
-  {
-    id: 'seed-approved-vinana',
-    name: 'Ibu Lisma Martina (VINANA Chips)',
-    username: '@vinanachips.tpi',
-    contact: 'vinana.chips@slive.id',
-    role: 'seller',
-    avatar: VINANA_AVATAR,
-    city: 'Tanjungpinang, Kepri',
-    verified: true,
-    following: 142,
-    followers: 2680,
-    totalLikes: 12450,
-    smessagingHandle: 'vinanachips.tpi',
-    approvalStatus: 'approved',
-    halalId: 'ID2111000045210',
-    pirtNumber: 'P-IRT 2152172010290-27',
-    createdAt: '2026-05-02T07:00:00Z',
-    provider: 'whatsapp_email',
-  },
-  {
-    id: 'seed-approved-kopi',
-    name: 'Kedai Kopi Hawari Tarempa',
-    username: '@kopihawari.anambas',
-    contact: 'hawari.anambas@slive.id',
-    role: 'seller',
-    avatar: VINANA_AVATAR,
-    city: 'Tarempa, Anambas',
-    verified: true,
-    following: 64,
-    followers: 1120,
-    totalLikes: 5340,
-    smessagingHandle: 'kopihawari.anambas',
-    approvalStatus: 'approved',
-    halalId: 'ID2111000833219',
-    pirtNumber: 'P-IRT 2102105010045-28',
-    createdAt: '2026-05-10T11:20:00Z',
-    provider: 'whatsapp_email',
-  },
-  {
-    id: 'seed-approved-tudung',
-    name: 'Sanggar Anyaman Bintan',
-    username: '@anyaman.bintan',
-    contact: 'sanggar.bintan@slive.id',
-    role: 'seller',
-    avatar: VINANA_AVATAR,
-    city: 'Bintan Utara, Kepri',
-    verified: true,
-    following: 48,
-    followers: 890,
-    totalLikes: 4120,
-    smessagingHandle: 'anyaman.bintan',
-    approvalStatus: 'approved',
-    createdAt: '2026-05-18T14:30:00Z',
-    provider: 'whatsapp_email',
-  },
-  {
-    id: 'seed-suspended-1',
-    name: 'Distributor Snack Impor X',
-    username: '@snackimpor.x',
-    contact: '0852-9000-1122',
-    role: 'seller',
-    avatar: VINANA_AVATAR,
-    city: 'Nagoya, Batam',
-    verified: false,
-    following: 5,
-    followers: 34,
-    totalLikes: 40,
-    smessagingHandle: 'snackimpor.x',
-    approvalStatus: 'suspended',
-    moderationNote: 'Menunggu verifikasi izin edar P-IRT dan kesesuaian produk UMKM Kepri.',
-    createdAt: '2026-06-01T16:10:00Z',
-    provider: 'whatsapp_email',
-  },
-];
+const LISMA_EMAIL = 'lismamartina@gmail.com';
+const LISMA_PHONE_DISPLAY = '+62 812-6838-2940';
+const LISMA_PHONE_NORMALIZED = '081268382940';
+const LISMA_PASSWORD_SALT = 'slive-vinana-2026';
+const LISMA_PASSWORD_HASH =
+  '01fb136b8926b3be93719eac779ee04213d6e6f74c7448380a0bc96567b6ffd5';
+
+const VINANA_SEED_ACCOUNT: SliveUser = {
+  id: 'seed-approved-vinana',
+  name: 'Ibu Lisma Martina (VINANA Chips)',
+  username: '@vinanachips.tpi',
+  contact: LISMA_EMAIL,
+  phone: LISMA_PHONE_DISPLAY,
+  role: 'seller',
+  avatar: VINANA_AVATAR,
+  bio: 'Pelaku UMKM Terverifikasi SLive · Keripik Pisang Tanduk VINANA Chips (Kampung Bugis, Tanjungpinang).',
+  city: 'Tanjungpinang, Kepri',
+  verified: true,
+  following: 142,
+  followers: 2680,
+  totalLikes: 12450,
+  smessagingHandle: 'vinanachips.tpi',
+  approvalStatus: 'approved',
+  halalId: 'ID21110021064571224',
+  pirtNumber: '2.14.21.72.01.0659-26 & 2.14.21.72.02.0659-26',
+  createdAt: '2026-05-02T07:00:00Z',
+  provider: 'whatsapp_email',
+};
+
+const SEED_OPERATOR_ACCOUNTS: SliveUser[] = [VINANA_SEED_ACCOUNT];
 
 interface FirebaseRuntime {
   app: FirebaseApp;
@@ -303,26 +205,50 @@ function normalizeSmessagingHandle(raw?: string, fallbackName?: string): string 
   return cleaned || undefined;
 }
 
+function normalizePhoneNumber(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.includes('@')) return '';
+  const digits = trimmed.replace(/\D/g, '');
+  if (digits.length < 8) return '';
+  if (digits.startsWith('62')) return `0${digits.slice(2)}`;
+  if (digits.startsWith('8')) return `0${digits}`;
+  return digits;
+}
+
+function isLismaContact(rawContact: string): boolean {
+  const lower = rawContact.trim().toLowerCase();
+  if (!lower) return false;
+  if (lower === LISMA_EMAIL || lower.replace(/^@+/, '') === 'vinanachips.tpi') {
+    return true;
+  }
+  const phoneNorm = normalizePhoneNumber(lower);
+  return phoneNorm === LISMA_PHONE_NORMALIZED;
+}
+
 function saveLocalRegisteredUser(user: SliveUser): void {
   const existing = readJson<SliveUser[]>(STORAGE_KEYS.registeredUsers, []);
-  const filtered = existing.filter(
-    (u) =>
-      u.id !== user.id &&
-      u.contact.trim().toLowerCase() !== user.contact.trim().toLowerCase()
-  );
-  writeJson(STORAGE_KEYS.registeredUsers, [user, ...filtered].slice(0, 20));
+  const targetPhone = normalizePhoneNumber(user.phone || user.contact);
+  const filtered = existing.filter((u) => {
+    if (u.id === user.id) return false;
+    if (u.contact.trim().toLowerCase() === user.contact.trim().toLowerCase()) return false;
+    if (targetPhone && normalizePhoneNumber(u.phone || u.contact) === targetPhone) return false;
+    return true;
+  });
+  writeJson(STORAGE_KEYS.registeredUsers, [user, ...filtered].slice(0, 30));
 }
 
 function findLocalRegisteredUser(contact: string): SliveUser | null {
   const target = contact.trim().toLowerCase();
   if (!target) return null;
+  const targetPhone = normalizePhoneNumber(contact);
   const list = readJson<SliveUser[]>(STORAGE_KEYS.registeredUsers, []);
   return (
-    list.find(
-      (u) =>
-        u.contact.trim().toLowerCase() === target ||
-        u.username.replace(/^@+/, '').toLowerCase() === target.replace(/^@+/, '')
-    ) ?? null
+    list.find((u) => {
+      if (u.contact.trim().toLowerCase() === target) return true;
+      if (u.username.replace(/^@+/, '').toLowerCase() === target.replace(/^@+/, '')) return true;
+      if (targetPhone && normalizePhoneNumber(u.phone || u.contact) === targetPhone) return true;
+      return false;
+    }) ?? null
   );
 }
 
@@ -529,20 +455,83 @@ export const sliveDataService = {
     if (isAdminEmail(cleanedContact)) {
       return this.loginAdmin({ email: cleanedContact, password: input.password });
     }
-    const previouslyRegistered = findLocalRegisteredUser(cleanedContact);
 
+    const overrides = readJson<Record<string, AccountOverride>>(STORAGE_KEYS.accountOverrides, {});
+    const cleanedPassword = input.password.trim();
+
+    // Official Real Pilot Account: Ibu Lisma Martina (VINANA Chips)
+    if (isLismaContact(cleanedContact)) {
+      let verifiedByFirebase = false;
+      const fb = await getFirebaseRuntime();
+      if (fb) {
+        try {
+          await withTimeout(
+            fb.authMod.signInWithEmailAndPassword(fb.auth, LISMA_EMAIL, cleanedPassword),
+            2500
+          );
+          verifiedByFirebase = true;
+        } catch (err) {
+          const code = (err as { code?: string } | null)?.code ?? '';
+          if (code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
+            throw new Error('Kata sandi untuk akun VINANA Chips tidak sesuai.');
+          }
+          // Fallback to salted hash check if Firebase user/env is not yet configured
+        }
+      }
+
+      if (!verifiedByFirebase) {
+        const candidateHash = await computeSaltedHash(cleanedPassword, LISMA_PASSWORD_SALT);
+        if (!constantTimeEqual(candidateHash, LISMA_PASSWORD_HASH)) {
+          throw new Error('Kata sandi untuk akun VINANA Chips tidak sesuai.');
+        }
+      }
+
+      const savedProfile =
+        findLocalRegisteredUser(LISMA_EMAIL) ?? findLocalRegisteredUser(LISMA_PHONE_DISPLAY);
+      const ov = overrides[VINANA_SEED_ACCOUNT.id];
+      const lismaUser: SliveUser = {
+        ...VINANA_SEED_ACCOUNT,
+        ...(savedProfile
+          ? {
+              name: savedProfile.name,
+              username: savedProfile.username,
+              avatar: savedProfile.avatar,
+              bio: savedProfile.bio ?? VINANA_SEED_ACCOUNT.bio,
+              city: savedProfile.city,
+              halalId: savedProfile.halalId ?? VINANA_SEED_ACCOUNT.halalId,
+              pirtNumber: savedProfile.pirtNumber ?? VINANA_SEED_ACCOUNT.pirtNumber,
+              smessagingHandle:
+                savedProfile.smessagingHandle ?? VINANA_SEED_ACCOUNT.smessagingHandle,
+            }
+          : {}),
+        id: VINANA_SEED_ACCOUNT.id,
+        contact: LISMA_EMAIL,
+        phone: LISMA_PHONE_DISPLAY,
+        role: 'seller',
+        approvalStatus: ov ? ov.approvalStatus : 'approved',
+        verified: ov ? ov.verified : true,
+        moderationNote: ov ? ov.moderationNote : undefined,
+      };
+      saveLocalRegisteredUser(lismaUser);
+      writeJson(STORAGE_KEYS.user, lismaUser);
+      return lismaUser;
+    }
+
+    const previouslyRegistered = findLocalRegisteredUser(cleanedContact);
     const fb = await getFirebaseRuntime();
     if (fb && cleanedContact.includes('@')) {
       try {
         const cred = await withTimeout(
-          fb.authMod.signInWithEmailAndPassword(fb.auth, cleanedContact, input.password || 'slive123'),
+          fb.authMod.signInWithEmailAndPassword(fb.auth, cleanedContact, cleanedPassword || 'slive123'),
           2500
         );
+        const resolvedId = previouslyRegistered?.id || cred.user.uid;
+        const ov = overrides[resolvedId];
         const handleBase =
           previouslyRegistered?.smessagingHandle ||
           normalizeSmessagingHandle(cred.user.displayName || cleanedContact.split('@')[0]);
         const cloudUser: SliveUser = {
-          id: cred.user.uid,
+          id: resolvedId,
           name:
             previouslyRegistered?.name ||
             cred.user.displayName ||
@@ -550,13 +539,18 @@ export const sliveDataService = {
           username:
             previouslyRegistered?.username || normalizeHandle(cleanedContact.split('@')[0]),
           contact: cleanedContact,
+          phone: previouslyRegistered?.phone,
           role: previouslyRegistered?.role || 'seller',
-          avatar: cred.user.photoURL || VINANA_AVATAR,
+          avatar: cred.user.photoURL || previouslyRegistered?.avatar || VINANA_AVATAR,
           city: previouslyRegistered?.city || 'Tanjungpinang, Kepri',
-          verified: true,
-          following: previouslyRegistered?.following ?? 128,
-          followers: previouslyRegistered?.followers ?? 1420,
-          totalLikes: previouslyRegistered?.totalLikes ?? 8450,
+          approvalStatus: ov
+            ? ov.approvalStatus
+            : previouslyRegistered?.approvalStatus ?? 'pending',
+          verified: ov ? ov.verified : Boolean(previouslyRegistered?.verified),
+          moderationNote: ov ? ov.moderationNote : previouslyRegistered?.moderationNote,
+          following: previouslyRegistered?.following ?? 0,
+          followers: previouslyRegistered?.followers ?? 0,
+          totalLikes: previouslyRegistered?.totalLikes ?? 0,
           smessagingHandle: handleBase,
           provider: 'whatsapp_email',
         };
@@ -572,6 +566,7 @@ export const sliveDataService = {
         } catch {
           // Ignore Firestore sync failure when offline/unconfigured
         }
+        saveLocalRegisteredUser(cloudUser);
         writeJson(STORAGE_KEYS.user, cloudUser);
         return cloudUser;
       } catch {
@@ -580,27 +575,40 @@ export const sliveDataService = {
     }
 
     if (previouslyRegistered) {
-      writeJson(STORAGE_KEYS.user, previouslyRegistered);
-      return previouslyRegistered;
+      const ov = overrides[previouslyRegistered.id];
+      const syncedUser: SliveUser = ov
+        ? {
+            ...previouslyRegistered,
+            approvalStatus: ov.approvalStatus,
+            verified: ov.verified,
+            moderationNote: ov.moderationNote,
+          }
+        : previouslyRegistered;
+      writeJson(STORAGE_KEYS.user, syncedUser);
+      return syncedUser;
     }
 
     const baseName = cleanedContact.includes('@')
       ? cleanedContact.split('@')[0]
       : 'Pelaku UMKM Kepri';
+    const normalizedPhone = normalizePhoneNumber(cleanedContact);
 
     const localUser: SliveUser = {
       id: `local-${Date.now()}`,
       name: baseName.replace(/[._]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
       username: normalizeHandle(baseName),
       contact: cleanedContact,
+      phone: normalizedPhone ? cleanedContact : undefined,
       role: 'seller',
       avatar: VINANA_AVATAR,
       city: 'Tanjungpinang, Kepri',
-      verified: true,
-      following: 128,
-      followers: 1420,
-      totalLikes: 8450,
+      verified: false,
+      approvalStatus: 'pending',
+      following: 0,
+      followers: 0,
+      totalLikes: 0,
       smessagingHandle: normalizeSmessagingHandle(baseName),
+      createdAt: new Date().toISOString(),
       provider: 'whatsapp_email',
     };
     saveLocalRegisteredUser(localUser);
@@ -616,6 +624,16 @@ export const sliveDataService = {
         const provider = new fb.authMod.GoogleAuthProvider();
         const cred = await withTimeout(fb.authMod.signInWithPopup(fb.auth, provider), 2500);
         const emailLower = (cred.user.email || '').trim().toLowerCase();
+        if (isLismaContact(emailLower)) {
+          const lismaGoogle: SliveUser = {
+            ...VINANA_SEED_ACCOUNT,
+            avatar: cred.user.photoURL || VINANA_AVATAR,
+            provider: 'google',
+          };
+          saveLocalRegisteredUser(lismaGoogle);
+          writeJson(STORAGE_KEYS.user, lismaGoogle);
+          return lismaGoogle;
+        }
         const resolvedRole: UserRole = isAdminEmail(emailLower) ? 'admin' : safeRole;
         const cloudUser: SliveUser = {
           id: cred.user.uid,
@@ -624,15 +642,16 @@ export const sliveDataService = {
           contact: cred.user.email || 'user@slive.id',
           role: resolvedRole,
           avatar: cred.user.photoURL || VINANA_AVATAR,
-          city: 'Batam, Kepri',
-          verified: resolvedRole === 'admin' || resolvedRole === 'seller',
-          following: 96,
-          followers: resolvedRole === 'seller' ? 1840 : 42,
-          totalLikes: resolvedRole === 'seller' ? 9120 : 320,
+          city: 'Tanjungpinang, Kepri',
+          verified: resolvedRole === 'admin',
+          following: 0,
+          followers: 0,
+          totalLikes: 0,
           smessagingHandle: normalizeSmessagingHandle(
             cred.user.displayName || cred.user.email?.split('@')[0]
           ),
-          approvalStatus: resolvedRole === 'admin' ? 'approved' : undefined,
+          approvalStatus: resolvedRole === 'admin' ? 'approved' : 'pending',
+          createdAt: new Date().toISOString(),
           provider: 'google',
         };
         try {
@@ -655,24 +674,26 @@ export const sliveDataService = {
       }
     }
 
-    const demoGoogleUser: SliveUser = {
-      id: `google-${safeRole}-pilot`,
-      name: safeRole === 'seller' ? 'Ibu Lisma Martina (VINANA Chips)' : 'Pembeli SLive Kepri',
-      username: safeRole === 'seller' ? '@vinanachips.tpi' : '@pembeli_kepri',
-      contact: safeRole === 'seller' ? 'vinana.chips@gmail.com' : 'pembeli.kepri@gmail.com',
+    const googleFallbackUser: SliveUser = {
+      id: `google-${Date.now()}`,
+      name: safeRole === 'seller' ? 'Pendaftar UMKM Google' : 'Anggota Google SLive',
+      username: safeRole === 'seller' ? `@umkm.${Date.now().toString(36).slice(-4)}` : `@anggota.${Date.now().toString(36).slice(-4)}`,
+      contact: `pengguna.${Date.now().toString(36).slice(-4)}@gmail.com`,
       role: safeRole,
       avatar: VINANA_AVATAR,
       city: 'Tanjungpinang, Kepri',
-      verified: safeRole === 'seller',
-      following: safeRole === 'seller' ? 142 : 38,
-      followers: safeRole === 'seller' ? 2680 : 19,
-      totalLikes: safeRole === 'seller' ? 12450 : 185,
-      smessagingHandle: safeRole === 'seller' ? 'vinanachips.tpi' : 'pembeli.kepri',
+      verified: false,
+      approvalStatus: 'pending',
+      following: 0,
+      followers: 0,
+      totalLikes: 0,
+      smessagingHandle: normalizeSmessagingHandle(`umkm.${Date.now().toString(36).slice(-4)}`),
+      createdAt: new Date().toISOString(),
       provider: 'google',
     };
-    saveLocalRegisteredUser(demoGoogleUser);
-    writeJson(STORAGE_KEYS.user, demoGoogleUser);
-    return demoGoogleUser;
+    saveLocalRegisteredUser(googleFallbackUser);
+    writeJson(STORAGE_KEYS.user, googleFallbackUser);
+    return googleFallbackUser;
   },
 
   async registerUser(input: {
@@ -688,23 +709,30 @@ export const sliveDataService = {
     if (isAdminEmail(cleanedContact)) {
       throw new Error('Email administrator tidak dapat didaftarkan melalui formulir publik.');
     }
+    if (isLismaContact(cleanedContact)) {
+      throw new Error(
+        'Akun VINANA Chips (Ibu Lisma Martina) sudah aktif resmi. Silakan gunakan tab Masuk.'
+      );
+    }
     const safeRole: UserRole = input.role === 'admin' ? 'buyer' : input.role;
     const displayName = input.name.trim() || 'Pengguna Baru SLive';
     const cleanedHandle = normalizeSmessagingHandle(
       input.smessagingHandle,
       input.username || displayName
     );
+    const normalizedPhone = normalizePhoneNumber(cleanedContact);
     const baseUserPayload: Omit<SliveUser, 'id'> = {
       name: displayName,
       username: normalizeHandle(input.username || input.smessagingHandle || displayName),
       contact: cleanedContact,
+      phone: normalizedPhone ? cleanedContact : undefined,
       role: safeRole,
       avatar: VINANA_AVATAR,
       city: input.city || 'Tanjungpinang, Kepri',
       verified: false,
-      following: 12,
-      followers: input.role === 'seller' ? 105 : 8,
-      totalLikes: input.role === 'seller' ? 420 : 25,
+      following: 0,
+      followers: 0,
+      totalLikes: 0,
       smessagingHandle: cleanedHandle,
       approvalStatus: 'pending',
       createdAt: new Date().toISOString(),
@@ -1265,13 +1293,20 @@ export const sliveDataService = {
     const combined: SliveUser[] = [];
     const seenIds = new Set<string>();
     const seenContacts = new Set<string>();
+    const seenPhones = new Set<string>();
 
     const pushIfNew = (u: SliveUser) => {
       const normContact = u.contact.trim().toLowerCase();
+      const normPhone = normalizePhoneNumber(u.phone || u.contact);
       if (u.role === 'admin' || isAdminEmail(normContact)) return;
-      if (seenIds.has(u.id) || (normContact && seenContacts.has(normContact))) return;
+      if (u.id.startsWith('seed-') && u.id !== VINANA_SEED_ACCOUNT.id) return;
+      if (u.id === 'google-seller-pilot' || u.id === 'google-buyer-pilot') return;
+      if (seenIds.has(u.id)) return;
+      if (normContact && seenContacts.has(normContact)) return;
+      if (normPhone && seenPhones.has(normPhone)) return;
       seenIds.add(u.id);
       if (normContact) seenContacts.add(normContact);
+      if (normPhone) seenPhones.add(normPhone);
       const ov = overrides[u.id];
       const fallbackStatus: AccountApprovalStatus =
         u.approvalStatus ?? (u.verified ? 'approved' : 'pending');

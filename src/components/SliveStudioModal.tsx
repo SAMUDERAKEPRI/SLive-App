@@ -69,22 +69,22 @@ const QUICK_HASHTAGS = [
 
 const VIDEO_PRESETS = [
   {
-    label: 'VINANA Chips 5s',
+    label: 'VINANA Asin 5s',
     url: '/videos/vid-vinana.mp4',
     cover: '/products/1.jpg',
   },
   {
-    label: 'Batik & Kriya Kepri',
-    url: '/videos/vid-vinana.mp4',
+    label: 'VINANA Manis 5s',
+    url: '/videos/vid-vinana-manis.mp4',
     cover: '/products/3.jpg',
   },
 ];
 
 const PHOTO_PRESETS = [
-  { label: 'VINANA Asin', url: '/products/1.jpg' },
-  { label: 'VINANA Manis', url: '/products/3.jpg' },
-  { label: 'Sambal Gonggong', url: '/src/assets/images/umkm_sambal_gonggong_1796462497916.jpg' },
-  { label: 'Kopi Pelantar', url: '/src/assets/images/umkm_kopi_tanjungpinang_1796462499249.jpg' },
+  { label: 'VINANA Asin 250g', url: '/products/1.jpg' },
+  { label: 'VINANA Asin 500g', url: '/products/2.jpg' },
+  { label: 'VINANA Manis 250g', url: '/products/3.jpg' },
+  { label: 'VINANA Manis 500g', url: '/products/4.jpg' },
 ];
 
 export function SliveStudioModal({

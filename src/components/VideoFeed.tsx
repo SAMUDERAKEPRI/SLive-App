@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Film,
   Heart,
   MapPin,
   MessageCircle,
@@ -20,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  SMESSAGING_URL,
   buildSmessagingMessage,
   buildSmessagingUrl,
   formatCompactNumber,
@@ -134,21 +136,47 @@ export function VideoFeed({
 
   const safeFeedIndex = Math.min(activeIndex, Math.max(0, feedEntries.length - 1));
   const currentEntry = feedEntries[safeFeedIndex];
-  const currentVideo =
+  const currentVideo: ShortVideoItem | undefined =
     currentEntry?.kind === 'video' ? currentEntry.video : videos[0];
+
   const findProduct = useCallback(
-    (productId: string) => products.find((p) => p.id === productId) ?? products[0],
+    (productId: string, fallbackVideo?: ShortVideoItem): UmkmProduct => {
+      const matched = products.find((p) => p.id === productId) ?? products[0];
+      if (matched) return matched;
+      return {
+        id: productId || 'umkm-product',
+        name: fallbackVideo?.title ?? 'Produk UMKM Kepri',
+        nameEn: fallbackVideo?.titleEn ?? 'Kepri MSME Product',
+        price: 25000,
+        storeName: fallbackVideo?.storeName ?? 'UMKM SLive',
+        ownerName: fallbackVideo?.ownerName ?? fallbackVideo?.creatorName,
+        storeAvatar: fallbackVideo?.storeAvatar,
+        storeLocation: fallbackVideo?.location ?? 'Kepulauan Riau',
+        verified: Boolean(fallbackVideo?.verified),
+        category: 'Kuliner Kepri',
+        soldCount: 0,
+        rating: '5.0',
+        stock: 1,
+        weight: '250g',
+        image: fallbackVideo?.posterImage ?? '/products/1.jpg',
+        description: fallbackVideo?.caption ?? '',
+        descriptionEn: fallbackVideo?.captionEn ?? '',
+        smessagingUrl: SMESSAGING_URL,
+      };
+    },
     [products]
   );
 
-  const currentProduct = findProduct(currentVideo.pinnedProductId);
-  const currentComments = commentsByVideo[currentVideo.id] ?? currentVideo.initialComments;
-  const currentCommentTotal =
-    currentVideo.commentsCount +
-    (currentComments.length - currentVideo.initialComments.length);
-  const isCurrentLiked = Boolean(likedIds[currentVideo.id]);
-  const isCurrentSaved = Boolean(savedIds[currentVideo.id]);
-  const currentLikeTotal = currentVideo.likes + (isCurrentLiked ? 1 : 0);
+  const currentProduct = currentVideo ? findProduct(currentVideo.pinnedProductId, currentVideo) : null;
+  const currentComments = currentVideo
+    ? commentsByVideo[currentVideo.id] ?? currentVideo.initialComments
+    : [];
+  const currentCommentTotal = currentVideo
+    ? currentVideo.commentsCount + (currentComments.length - currentVideo.initialComments.length)
+    : 0;
+  const isCurrentLiked = currentVideo ? Boolean(likedIds[currentVideo.id]) : false;
+  const isCurrentSaved = currentVideo ? Boolean(savedIds[currentVideo.id]) : false;
+  const currentLikeTotal = currentVideo ? currentVideo.likes + (isCurrentLiked ? 1 : 0) : 0;
 
   const navigateIndex = useCallback(
     (idx: number) => {
@@ -233,6 +261,7 @@ export function VideoFeed({
 
   const handleTheaterCommentSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!currentVideo) return;
     const trimmed = theaterCommentDraft.trim();
     if (!trimmed) return;
     onAddComment(currentVideo.id, trimmed);
@@ -250,6 +279,27 @@ export function VideoFeed({
     }
     onOpenSmessaging(product, null);
   };
+
+  if (!currentVideo || !currentProduct) {
+    return (
+      <section
+        aria-label={fy.sectionAria}
+        className="w-full h-full flex items-center justify-center px-6 py-16 text-center"
+      >
+        <div className="max-w-sm rounded-2xl bg-[#131924] border border-white/[0.08] p-8 space-y-2">
+          <Film className="w-8 h-8 text-slate-500 mx-auto" aria-hidden="true" />
+          <h2 className="text-base font-semibold text-white">
+            {lang === 'en' ? 'No videos published yet' : 'Belum ada video tayang'}
+          </h2>
+          <p className="text-xs text-slate-400">
+            {lang === 'en'
+              ? 'New short MSME showcase videos uploaded from SLive Studio will appear here.'
+              : 'Video pendek UMKM yang diunggah melalui SLive Studio akan langsung tampil di sini.'}
+          </p>
+        </div>
+      </section>
+    );
+  }
 
   const currentVideoTitle = lang === 'en' ? currentVideo.titleEn : currentVideo.title;
   const currentVideoCaption = lang === 'en' ? currentVideo.captionEn : currentVideo.caption;
@@ -282,7 +332,7 @@ export function VideoFeed({
             }
 
             const { video, videoIndex } = entry;
-            const product = findProduct(video.pinnedProductId);
+            const product = findProduct(video.pinnedProductId, video);
             const vidComments = commentsByVideo[video.id] ?? video.initialComments;
             const vidCommentTotal =
               video.commentsCount + (vidComments.length - video.initialComments.length);
@@ -378,7 +428,7 @@ export function VideoFeed({
             }
 
             const { video } = entry;
-            const product = findProduct(video.pinnedProductId);
+            const product = findProduct(video.pinnedProductId, video);
             const productName = lang === 'en' ? product.nameEn : product.name;
             const titleText = lang === 'en' ? video.titleEn : video.title;
             const isLiked = Boolean(likedIds[video.id]);
