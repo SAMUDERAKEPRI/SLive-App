@@ -135,9 +135,7 @@ export default function App() {
       setProducts(loadedProducts);
       setVideos(loadedVideos);
       setCommentsByVideo(sliveDataService.getCommentsMap(loadedVideos));
-      if (syncedUser) {
-        setUser(syncedUser);
-      }
+      setUser(syncedUser);
     })();
     void initializeAdMob();
     return () => {
@@ -313,10 +311,16 @@ export default function App() {
     const updatedUser = await sliveDataService.updateCurrentUserProfile(user, patch);
     setUser(updatedUser);
 
+    const isVinanaOwner =
+      user.id === 'seed-approved-vinana' ||
+      (user.smessagingHandle || '').toLowerCase() === 'vinanachips.tpi';
+
     // Real-time sync across active products, videos, and live streams authored by this user
     setProducts((prev) =>
       prev.map((p) =>
-        p.createdByUserId === user.id
+        p.createdByUserId === user.id ||
+        p.ownerId === user.id ||
+        (isVinanaOwner && p.isPilotUmkm)
           ? {
               ...p,
               storeName: updatedUser.name,
@@ -325,6 +329,7 @@ export default function App() {
               storeLocation: updatedUser.city,
               storeLocationEn: updatedUser.city,
               smessagingHandle: updatedUser.smessagingHandle ?? p.smessagingHandle,
+              sellerHandle: updatedUser.smessagingHandle ?? p.sellerHandle,
               halalId: updatedUser.halalId ?? p.halalId,
               pirtNumber: updatedUser.pirtNumber ?? p.pirtNumber,
             }
@@ -333,7 +338,9 @@ export default function App() {
     );
     setVideos((prev) =>
       prev.map((v) =>
-        v.createdByUserId === user.id
+        v.createdByUserId === user.id ||
+        v.ownerId === user.id ||
+        (isVinanaOwner && v.isPilotUmkm)
           ? {
               ...v,
               creatorName: updatedUser.name,
@@ -342,6 +349,7 @@ export default function App() {
               ownerName: updatedUser.name,
               storeAvatar: updatedUser.avatar,
               location: updatedUser.city,
+              sellerHandle: updatedUser.smessagingHandle ?? v.sellerHandle,
             }
           : v
       )

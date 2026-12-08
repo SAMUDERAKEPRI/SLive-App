@@ -106,10 +106,13 @@ const VINANA_SEED_ACCOUNT: SliveUser = {
   totalLikes: 12450,
   smessagingHandle: 'vinanachips.tpi',
   approvalStatus: 'approved',
+  status: 'approved',
   halalId: 'ID21110021064571224',
   pirtNumber: '2.14.21.72.01.0659-26 & 2.14.21.72.02.0659-26',
   createdAt: '2026-05-02T07:00:00Z',
-  provider: 'whatsapp_email',
+  passwordSalt: LISMA_PASSWORD_SALT,
+  passwordHash: LISMA_PASSWORD_HASH,
+  provider: 'smessaging',
 };
 
 const SEED_OPERATOR_ACCOUNTS: SliveUser[] = [VINANA_SEED_ACCOUNT];
@@ -139,12 +142,6 @@ function stripUndefined<T extends Record<string, unknown>>(obj: T): Record<strin
     }
   }
   return clean;
-}
-
-function normalizeFirebasePassword(raw: string): string {
-  const trimmed = raw.trim();
-  if (trimmed.length >= 6) return trimmed;
-  return `${trimmed || 'slive'}123456`.slice(0, 12);
 }
 
 function isAuthInvalidCredentialError(err: unknown): boolean {
@@ -296,6 +293,22 @@ function isLismaContact(rawContact: string): boolean {
   return phoneNorm === LISMA_PHONE_NORMALIZED;
 }
 
+function stripAuthSecrets(user: SliveUser): SliveUser {
+  const copy = { ...user };
+  delete copy.passwordSalt;
+  delete copy.passwordHash;
+  return copy;
+}
+
+function resolveUserApprovalStatus(raw: Partial<SliveUser>): AccountApprovalStatus {
+  if (isAdminEmail(raw.contact)) return 'approved';
+  const candidate = raw.approvalStatus ?? raw.status;
+  if (candidate === 'approved' || candidate === 'suspended' || candidate === 'pending') {
+    return candidate;
+  }
+  return raw.verified ? 'approved' : 'pending';
+}
+
 function sanitizeFirestoreUserDoc(raw: Partial<SliveUser> & { id: string }): SliveUser {
   const contact = (raw.contact || '').trim() || 'umkm.kepri@slive.id';
   const isAdmin = isAdminEmail(contact);
@@ -305,10 +318,16 @@ function sanitizeFirestoreUserDoc(raw: Partial<SliveUser> & { id: string }): Sli
     ? raw.role
     : 'seller';
   const safeAvatar = sanitizeAvatarForProfile(raw.avatar || '', VINANA_AVATAR);
+  const resolvedStatus = resolveUserApprovalStatus({ ...raw, contact });
+  const provider: SliveUser['provider'] =
+    raw.provider === 'smessaging' || raw.provider === 'whatsapp_email' || raw.provider === 'google'
+      ? raw.provider
+      : 'smessaging';
+
   return {
     id: raw.id,
     name: (raw.name || '').trim() || (isAdmin ? 'Admin Operator SLive' : 'Pengguna SLive'),
-    username: normalizeHandle(raw.username || raw.name || contact.split('@')[0]),
+    username: normalizeHandle(raw.username || raw.smessagingHandle || raw.name || contact.split('@')[0]),
     contact,
     phone: raw.phone || undefined,
     role: safeRole,
@@ -320,14 +339,15 @@ function sanitizeFirestoreUserDoc(raw: Partial<SliveUser> & { id: string }): Sli
     followers: typeof raw.followers === 'number' ? raw.followers : 0,
     totalLikes: typeof raw.totalLikes === 'number' ? raw.totalLikes : 0,
     smessagingHandle: raw.smessagingHandle || undefined,
-    approvalStatus: isAdmin
-      ? 'approved'
-      : raw.approvalStatus ?? (raw.verified ? 'approved' : 'pending'),
+    approvalStatus: resolvedStatus,
+    status: resolvedStatus,
     halalId: raw.halalId || undefined,
     pirtNumber: raw.pirtNumber || undefined,
     moderationNote: raw.moderationNote || undefined,
     createdAt: raw.createdAt || undefined,
-    provider: raw.provider === 'google' ? 'google' : 'whatsapp_email',
+    passwordSalt: typeof raw.passwordSalt === 'string' && raw.passwordSalt ? raw.passwordSalt : undefined,
+    passwordHash: typeof raw.passwordHash === 'string' && raw.passwordHash ? raw.passwordHash : undefined,
+    provider,
   };
 }
 
@@ -380,9 +400,58 @@ async function fetchAllCloudUsers(): Promise<SliveUser[]> {
   }
 }
 
+let vinanaSeedEnsurePromise: Promise<void> | null = null;
+
+async function ensureVinanaSeedInFirestore(): Promise<void> {
+  if (vinanaSeedEnsurePromise) return vinanaSeedEnsurePromise;
+  vinanaSeedEnsurePromise = (async () => {
+    try {
+      const deleted = getDeletedAccountIds();
+      if (deleted.has(VINANA_SEED_ACCOUNT.id)) return;
+      saveLocalRegisteredUser(VINANA_SEED_ACCOUNT);
+      const fb = await getFirebaseRuntime();
+      if (!fb) return;
+      const existing = await fetchCloudUserDocById(VINANA_SEED_ACCOUNT.id);
+      if (!existing) {
+        await syncUserDocToFirestore(VINANA_SEED_ACCOUNT);
+        return;
+      }
+      if (!existing.passwordHash || !existing.passwordSalt || !existing.status || !existing.smessagingHandle) {
+        const resolvedStatus = resolveUserApprovalStatus(existing);
+        await syncUserDocToFirestore({
+          ...VINANA_SEED_ACCOUNT,
+          ...existing,
+          id: VINANA_SEED_ACCOUNT.id,
+          contact: LISMA_EMAIL,
+          phone: LISMA_PHONE_DISPLAY,
+          smessagingHandle: existing.smessagingHandle || VINANA_SEED_ACCOUNT.smessagingHandle,
+          approvalStatus: resolvedStatus,
+          status: resolvedStatus,
+          passwordSalt: existing.passwordSalt || LISMA_PASSWORD_SALT,
+          passwordHash: existing.passwordHash || LISMA_PASSWORD_HASH,
+        });
+      }
+    } catch {
+      // Never block initialization on Firestore errors
+    } finally {
+      vinanaSeedEnsurePromise = null;
+    }
+  })();
+  return vinanaSeedEnsurePromise;
+}
+
 function matchUserByContact(u: SliveUser, target: string, targetPhone: string): boolean {
+  const normalizedTargetHandle = target.replace(/^@+/, '');
   if (u.contact.trim().toLowerCase() === target) return true;
-  if (u.username.replace(/^@+/, '').toLowerCase() === target.replace(/^@+/, '')) return true;
+  if (normalizedTargetHandle && u.username.replace(/^@+/, '').toLowerCase() === normalizedTargetHandle) {
+    return true;
+  }
+  if (
+    normalizedTargetHandle &&
+    (u.smessagingHandle || '').replace(/^@+/, '').trim().toLowerCase() === normalizedTargetHandle
+  ) {
+    return true;
+  }
   if (targetPhone && normalizePhoneNumber(u.phone || u.contact) === targetPhone) return true;
   return false;
 }
@@ -398,13 +467,25 @@ async function findCloudUserByContact(contact: string): Promise<SliveUser | null
 function saveLocalRegisteredUser(user: SliveUser): void {
   const existing = readJson<SliveUser[]>(STORAGE_KEYS.registeredUsers, []);
   const targetPhone = normalizePhoneNumber(user.phone || user.contact);
+  const prevMatch = existing.find(
+    (u) =>
+      u.id === user.id ||
+      u.contact.trim().toLowerCase() === user.contact.trim().toLowerCase() ||
+      (targetPhone && normalizePhoneNumber(u.phone || u.contact) === targetPhone)
+  );
+  const userToStore: SliveUser = {
+    ...user,
+    status: user.status ?? user.approvalStatus,
+    passwordSalt: user.passwordSalt ?? prevMatch?.passwordSalt,
+    passwordHash: user.passwordHash ?? prevMatch?.passwordHash,
+  };
   const filtered = existing.filter((u) => {
-    if (u.id === user.id) return false;
-    if (u.contact.trim().toLowerCase() === user.contact.trim().toLowerCase()) return false;
+    if (u.id === userToStore.id) return false;
+    if (u.contact.trim().toLowerCase() === userToStore.contact.trim().toLowerCase()) return false;
     if (targetPhone && normalizePhoneNumber(u.phone || u.contact) === targetPhone) return false;
     return true;
   });
-  writeJson(STORAGE_KEYS.registeredUsers, [user, ...filtered].slice(0, 50));
+  writeJson(STORAGE_KEYS.registeredUsers, [userToStore, ...filtered].slice(0, 50));
 }
 
 function findLocalRegisteredUser(contact: string): SliveUser | null {
@@ -583,25 +664,38 @@ export const sliveDataService = {
     const raw = readJson<SliveUser | null>(STORAGE_KEYS.user, null);
     if (!raw) return null;
     if (isAdminEmail(raw.contact)) {
-      return {
+      return stripAuthSecrets({
         ...raw,
         role: 'admin',
         verified: true,
         approvalStatus: 'approved',
-      };
+        status: 'approved',
+      });
     }
     const overrides = readJson<Record<string, AccountOverride>>(STORAGE_KEYS.accountOverrides, {});
     const ov = overrides[raw.id];
-    if (!ov) return raw;
-    return {
+    const resolvedStatus: AccountApprovalStatus = ov
+      ? ov.approvalStatus
+      : resolveUserApprovalStatus(raw);
+    if (resolvedStatus !== 'approved') {
+      try {
+        window.localStorage.removeItem(STORAGE_KEYS.user);
+      } catch {
+        // Ignore storage error
+      }
+      return null;
+    }
+    return stripAuthSecrets({
       ...raw,
-      approvalStatus: ov.approvalStatus,
-      verified: ov.verified,
-      moderationNote: ov.moderationNote,
-    };
+      approvalStatus: resolvedStatus,
+      status: resolvedStatus,
+      verified: ov ? ov.verified : raw.verified,
+      moderationNote: ov ? ov.moderationNote : raw.moderationNote,
+    });
   },
 
   async syncCurrentUserFromCloud(): Promise<SliveUser | null> {
+    await ensureVinanaSeedInFirestore();
     if (explicitLogoutThisSession) return null;
 
     const localCurrent = this.getCurrentUser();
@@ -624,121 +718,133 @@ export const sliveDataService = {
         (await findCloudUserByContact(localCurrent.contact));
 
       if (cloudMatch) {
-        const merged: SliveUser = isAdminEmail(localCurrent.contact)
-          ? {
-              ...cloudMatch,
-              ...localCurrent,
-              id: cloudMatch.id || localCurrent.id,
-              name: cloudMatch.name || localCurrent.name,
-              avatar: cloudMatch.avatar || localCurrent.avatar,
-              bio: cloudMatch.bio ?? localCurrent.bio,
-              city: cloudMatch.city || localCurrent.city,
-              smessagingHandle: cloudMatch.smessagingHandle ?? localCurrent.smessagingHandle,
-              contact: ADMIN_EMAIL,
-              role: 'admin',
-              verified: true,
-              approvalStatus: 'approved',
-            }
-          : {
-              ...localCurrent,
-              ...cloudMatch,
-              role: cloudMatch.role === 'admin' ? localCurrent.role : cloudMatch.role,
-            };
-        saveLocalRegisteredUser(merged);
-        writeJson(STORAGE_KEYS.user, merged);
-        return merged;
+        if (isAdminEmail(localCurrent.contact)) {
+          const mergedAdmin: SliveUser = {
+            ...cloudMatch,
+            ...localCurrent,
+            id: cloudMatch.id || localCurrent.id,
+            name: cloudMatch.name || localCurrent.name,
+            avatar: cloudMatch.avatar || localCurrent.avatar,
+            bio: cloudMatch.bio ?? localCurrent.bio,
+            city: cloudMatch.city || localCurrent.city,
+            smessagingHandle: cloudMatch.smessagingHandle ?? localCurrent.smessagingHandle,
+            contact: ADMIN_EMAIL,
+            role: 'admin',
+            verified: true,
+            approvalStatus: 'approved',
+            status: 'approved',
+          };
+          const safeAdmin = stripAuthSecrets(mergedAdmin);
+          saveLocalRegisteredUser(mergedAdmin);
+          writeJson(STORAGE_KEYS.user, safeAdmin);
+          return safeAdmin;
+        }
+
+        const cloudStatus = resolveUserApprovalStatus(cloudMatch);
+        if (cloudStatus !== 'approved') {
+          try {
+            window.localStorage.removeItem(STORAGE_KEYS.user);
+            await withTimeout(fb.authMod.signOut(fb.auth), 1500);
+          } catch {
+            // Ignore cleanup errors
+          }
+          return null;
+        }
+
+        const mergedUser: SliveUser = {
+          ...localCurrent,
+          ...cloudMatch,
+          role: cloudMatch.role === 'admin' ? localCurrent.role : cloudMatch.role,
+          approvalStatus: cloudStatus,
+          status: cloudStatus,
+        };
+        saveLocalRegisteredUser(mergedUser);
+        const safeUser = stripAuthSecrets(mergedUser);
+        writeJson(STORAGE_KEYS.user, safeUser);
+        return safeUser;
       }
 
-      // Local user not yet in Firestore slive_users -> sync upward now
+      // Local approved user not yet in Firestore slive_users -> sync upward now
       void syncUserDocToFirestore(localCurrent);
       return localCurrent;
     }
 
     // No local user: check if Firebase Auth still holds a persisted signed-in session
-    const fbUser = await waitForAuthReady(fb, 1200);
-    if (!fbUser || explicitLogoutThisSession) return null;
+    try {
+      const fbUser = await waitForAuthReady(fb, 1200);
+      if (!fbUser || explicitLogoutThisSession) return null;
 
-    const emailLower = (fbUser.email || '').trim().toLowerCase();
-    if (isAdminEmail(emailLower)) {
-      const cloudAdmin = await fetchCloudUserDocById('admin-smessaging');
-      const adminUser: SliveUser = {
-        id: 'admin-smessaging',
-        name: cloudAdmin?.name || 'Admin Operator SLive',
-        username: cloudAdmin?.username || '@admin.slive',
-        contact: ADMIN_EMAIL,
-        role: 'admin',
-        avatar: cloudAdmin?.avatar || fbUser.photoURL || VINANA_AVATAR,
-        bio:
-          cloudAdmin?.bio ||
-          'Administrator Resmi Ekosistem SLive · PT Media Samudera Kepri',
-        city: cloudAdmin?.city || 'Tanjungpinang, Kepri',
-        verified: true,
-        following: cloudAdmin?.following ?? 0,
-        followers: cloudAdmin?.followers ?? 0,
-        totalLikes: cloudAdmin?.totalLikes ?? 0,
-        smessagingHandle: cloudAdmin?.smessagingHandle || 'admin.slive',
-        approvalStatus: 'approved',
-        provider: fbUser.providerData[0]?.providerId === 'google.com' ? 'google' : 'whatsapp_email',
-      };
-      saveLocalRegisteredUser(adminUser);
-      writeJson(STORAGE_KEYS.user, adminUser);
-      void syncUserDocToFirestore(adminUser);
-      return adminUser;
+      const emailLower = (fbUser.email || '').trim().toLowerCase();
+      if (isAdminEmail(emailLower)) {
+        const cloudAdmin = await fetchCloudUserDocById('admin-smessaging');
+        const adminUser: SliveUser = {
+          id: 'admin-smessaging',
+          name: cloudAdmin?.name || 'Admin Operator SLive',
+          username: cloudAdmin?.username || '@admin.slive',
+          contact: ADMIN_EMAIL,
+          role: 'admin',
+          avatar: cloudAdmin?.avatar || fbUser.photoURL || VINANA_AVATAR,
+          bio:
+            cloudAdmin?.bio ||
+            'Administrator Resmi Ekosistem SLive · PT Media Samudera Kepri',
+          city: cloudAdmin?.city || 'Tanjungpinang, Kepri',
+          verified: true,
+          following: cloudAdmin?.following ?? 0,
+          followers: cloudAdmin?.followers ?? 0,
+          totalLikes: cloudAdmin?.totalLikes ?? 0,
+          smessagingHandle: cloudAdmin?.smessagingHandle || 'admin.slive',
+          approvalStatus: 'approved',
+          status: 'approved',
+          provider: 'smessaging',
+        };
+        const safeAdmin = stripAuthSecrets(adminUser);
+        saveLocalRegisteredUser(adminUser);
+        writeJson(STORAGE_KEYS.user, safeAdmin);
+        void syncUserDocToFirestore(adminUser);
+        return safeAdmin;
+      }
+
+      if (isLismaContact(emailLower)) {
+        const cloudLisma = await fetchCloudUserDocById(VINANA_SEED_ACCOUNT.id);
+        const status = cloudLisma ? resolveUserApprovalStatus(cloudLisma) : 'approved';
+        if (status !== 'approved') {
+          await withTimeout(fb.authMod.signOut(fb.auth), 1500);
+          return null;
+        }
+        const lismaUser: SliveUser = {
+          ...VINANA_SEED_ACCOUNT,
+          ...(cloudLisma ?? {}),
+          id: VINANA_SEED_ACCOUNT.id,
+          contact: LISMA_EMAIL,
+          phone: LISMA_PHONE_DISPLAY,
+          role: 'seller',
+          approvalStatus: 'approved',
+          status: 'approved',
+        };
+        const safeLisma = stripAuthSecrets(lismaUser);
+        saveLocalRegisteredUser(lismaUser);
+        writeJson(STORAGE_KEYS.user, safeLisma);
+        void syncUserDocToFirestore(lismaUser);
+        return safeLisma;
+      }
+
+      const cloudDoc =
+        (await fetchCloudUserDocById(fbUser.uid)) ??
+        (emailLower ? await findCloudUserByContact(emailLower) : null);
+
+      if (cloudDoc && resolveUserApprovalStatus(cloudDoc) === 'approved') {
+        const safeDoc = stripAuthSecrets(cloudDoc);
+        saveLocalRegisteredUser(cloudDoc);
+        writeJson(STORAGE_KEYS.user, safeDoc);
+        return safeDoc;
+      }
+
+      // Pending, suspended, or unknown session -> sign out Firebase Auth & keep logged out
+      await withTimeout(fb.authMod.signOut(fb.auth), 1500);
+      return null;
+    } catch {
+      return null;
     }
-
-    if (isLismaContact(emailLower)) {
-      const cloudLisma = await fetchCloudUserDocById(VINANA_SEED_ACCOUNT.id);
-      const lismaUser: SliveUser = {
-        ...VINANA_SEED_ACCOUNT,
-        ...(cloudLisma ?? {}),
-        id: VINANA_SEED_ACCOUNT.id,
-        contact: LISMA_EMAIL,
-        phone: LISMA_PHONE_DISPLAY,
-        role: 'seller',
-      };
-      saveLocalRegisteredUser(lismaUser);
-      writeJson(STORAGE_KEYS.user, lismaUser);
-      void syncUserDocToFirestore(lismaUser);
-      return lismaUser;
-    }
-
-    const cloudDoc =
-      (await fetchCloudUserDocById(fbUser.uid)) ??
-      (emailLower ? await findCloudUserByContact(emailLower) : null);
-
-    if (cloudDoc) {
-      saveLocalRegisteredUser(cloudDoc);
-      writeJson(STORAGE_KEYS.user, cloudDoc);
-      return cloudDoc;
-    }
-
-    if (emailLower) {
-      const restored: SliveUser = {
-        id: fbUser.uid,
-        name: fbUser.displayName || emailLower.split('@')[0],
-        username: normalizeHandle(fbUser.displayName || emailLower.split('@')[0]),
-        contact: emailLower,
-        role: 'seller',
-        avatar: fbUser.photoURL || VINANA_AVATAR,
-        city: 'Tanjungpinang, Kepri',
-        verified: false,
-        approvalStatus: 'pending',
-        following: 0,
-        followers: 0,
-        totalLikes: 0,
-        smessagingHandle: normalizeSmessagingHandle(
-          fbUser.displayName || emailLower.split('@')[0]
-        ),
-        createdAt: new Date().toISOString(),
-        provider: fbUser.providerData[0]?.providerId === 'google.com' ? 'google' : 'whatsapp_email',
-      };
-      saveLocalRegisteredUser(restored);
-      writeJson(STORAGE_KEYS.user, restored);
-      void syncUserDocToFirestore(restored);
-      return restored;
-    }
-
-    return null;
   },
 
   async loginAdmin(input: { email: string; password: string }): Promise<SliveUser> {
@@ -770,8 +876,6 @@ export const sliveDataService = {
         firebaseVerified = true;
       } catch (err) {
         if (isAuthInvalidCredentialError(err)) {
-          // Email Enumeration Protection returns auth/invalid-credential for BOTH wrong password
-          // AND when admin@smessaging.web.id has not been provisioned in Firebase Auth yet.
           let localCredMatches = false;
           if (envPass) {
             localCredMatches = constantTimeEqual(cleanedPassword, envPass);
@@ -786,7 +890,6 @@ export const sliveDataService = {
             }
           }
 
-          // Try provisioning admin@smessaging.web.id in Firebase Auth on first-time cloud activation
           try {
             await withTimeout(
               fb.authMod.createUserWithEmailAndPassword(fb.auth, ADMIN_EMAIL, cleanedPassword),
@@ -796,12 +899,10 @@ export const sliveDataService = {
           } catch (createErr) {
             const createCode = (createErr as { code?: string } | null)?.code ?? '';
             if (createCode === 'auth/email-already-in-use') {
-              // Account already exists in Firebase Auth with a different password
               throw new Error('Kata sandi admin tidak sesuai.');
             }
           }
         }
-        // Other Firebase errors (network/timeout/unconfigured) fall through cleanly to local verification
       }
     }
 
@@ -822,7 +923,6 @@ export const sliveDataService = {
           throw new Error('Kata sandi admin tidak sesuai.');
         }
       } else {
-        // First-run activation: claim & store salted hash locally
         const salt = generateSaltHex();
         const hash = await computeSaltedHash(cleanedPassword, salt);
         writeJson(STORAGE_KEYS.adminCredentialHash, { salt, hash });
@@ -850,77 +950,109 @@ export const sliveDataService = {
       smessagingHandle:
         cloudAdmin?.smessagingHandle || prevAdmin?.smessagingHandle || 'admin.slive',
       approvalStatus: 'approved',
+      status: 'approved',
       createdAt: cloudAdmin?.createdAt || prevAdmin?.createdAt || new Date().toISOString(),
-      provider: 'whatsapp_email',
+      provider: 'smessaging',
     };
 
+    const safeAdmin = stripAuthSecrets(adminUser);
     saveLocalRegisteredUser(adminUser);
-    writeJson(STORAGE_KEYS.user, adminUser);
+    writeJson(STORAGE_KEYS.user, safeAdmin);
     await syncUserDocToFirestore(adminUser);
-    return adminUser;
+    return safeAdmin;
   },
 
   async loginWithCredentials(input: {
     contact: string;
     password: string;
   }): Promise<SliveUser> {
-    const cleanedContact = input.contact.trim() || 'umkm.kepri@slive.id';
+    const cleanedContact = input.contact.trim();
+    if (!cleanedContact) {
+      throw new Error('Masukkan Akun SMessaging, Email, atau Nomor WhatsApp Anda.');
+    }
     if (isAdminEmail(cleanedContact)) {
       return this.loginAdmin({ email: cleanedContact, password: input.password });
     }
 
+    const cleanedPassword = input.password.trim();
+    if (cleanedPassword.length < 6) {
+      throw new Error('Kata sandi minimal 6 karakter.');
+    }
+
     explicitLogoutThisSession = false;
     const overrides = readJson<Record<string, AccountOverride>>(STORAGE_KEYS.accountOverrides, {});
-    const cleanedPassword = input.password.trim();
+    const deletedAccountIds = getDeletedAccountIds();
+    const fb = await getFirebaseRuntime();
 
-    // Official Real Pilot Account: Ibu Lisma Martina (VINANA Chips)
+    // 1. Official Real Pilot Account: Ibu Lisma Martina (VINANA Chips)
     if (isLismaContact(cleanedContact)) {
-      let verifiedByFirebase = false;
-      const fb = await getFirebaseRuntime();
+      if (deletedAccountIds.has(VINANA_SEED_ACCOUNT.id)) {
+        throw new Error('Akun ini sedang ditangguhkan oleh Admin.');
+      }
+
+      const [cloudProfile, localEmailProfile, localPhoneProfile] = await Promise.all([
+        fetchCloudUserDocById(VINANA_SEED_ACCOUNT.id),
+        Promise.resolve(findLocalRegisteredUser(LISMA_EMAIL)),
+        Promise.resolve(findLocalRegisteredUser(LISMA_PHONE_DISPLAY)),
+      ]);
+      const savedProfile = cloudProfile ?? localEmailProfile ?? localPhoneProfile;
+      const ov = overrides[VINANA_SEED_ACCOUNT.id];
+      const currentStatus: AccountApprovalStatus = ov
+        ? ov.approvalStatus
+        : cloudProfile
+        ? resolveUserApprovalStatus(cloudProfile)
+        : 'approved';
+
+      if (currentStatus === 'pending') {
+        throw new Error('Akun Anda masih menunggu verifikasi & persetujuan Admin SLive.');
+      }
+      if (currentStatus === 'suspended') {
+        throw new Error('Akun Anda sedang ditangguhkan oleh Admin.');
+      }
+
+      let passwordVerified = false;
       if (fb) {
         try {
           await withTimeout(
             fb.authMod.signInWithEmailAndPassword(fb.auth, LISMA_EMAIL, cleanedPassword),
             3500
           );
-          verifiedByFirebase = true;
-        } catch (err) {
-          if (isAuthInvalidCredentialError(err)) {
-            const candidateHash = await computeSaltedHash(cleanedPassword, LISMA_PASSWORD_SALT);
-            if (!constantTimeEqual(candidateHash, LISMA_PASSWORD_HASH)) {
-              throw new Error('Kata sandi untuk akun VINANA Chips tidak sesuai.');
-            }
-            // Provision VINANA Chips in Firebase Auth on first cloud sign-in
-            try {
-              await withTimeout(
-                fb.authMod.createUserWithEmailAndPassword(fb.auth, LISMA_EMAIL, cleanedPassword),
-                3500
-              );
-              verifiedByFirebase = true;
-            } catch (createErr) {
-              const createCode = (createErr as { code?: string } | null)?.code ?? '';
-              if (createCode === 'auth/email-already-in-use') {
-                throw new Error('Kata sandi untuk akun VINANA Chips tidak sesuai.');
-              }
-            }
-          }
-          // Fallback to salted hash check if Firebase network/env is unavailable
+          passwordVerified = true;
+        } catch {
+          // Fall through cleanly to stored salted hash verification
         }
       }
 
-      if (!verifiedByFirebase) {
-        const candidateHash = await computeSaltedHash(cleanedPassword, LISMA_PASSWORD_SALT);
-        if (!constantTimeEqual(candidateHash, LISMA_PASSWORD_HASH)) {
+      if (!passwordVerified) {
+        const salt =
+          cloudProfile?.passwordSalt ||
+          localEmailProfile?.passwordSalt ||
+          localPhoneProfile?.passwordSalt ||
+          LISMA_PASSWORD_SALT;
+        const expectedHash =
+          cloudProfile?.passwordHash ||
+          localEmailProfile?.passwordHash ||
+          localPhoneProfile?.passwordHash ||
+          LISMA_PASSWORD_HASH;
+        const candidateHash = await computeSaltedHash(cleanedPassword, salt);
+        if (!constantTimeEqual(candidateHash, expectedHash)) {
           throw new Error('Kata sandi untuk akun VINANA Chips tidak sesuai.');
         }
+        passwordVerified = true;
+        if (fb) {
+          try {
+            await withTimeout(
+              fb.authMod.createUserWithEmailAndPassword(fb.auth, LISMA_EMAIL, cleanedPassword),
+              3000
+            );
+          } catch {
+            // Ignore if already exists in Firebase Auth with a different legacy password
+          }
+        }
       }
 
-      const cloudProfile = await fetchCloudUserDocById(VINANA_SEED_ACCOUNT.id);
-      const savedProfile =
-        cloudProfile ??
-        findLocalRegisteredUser(LISMA_EMAIL) ??
-        findLocalRegisteredUser(LISMA_PHONE_DISPLAY);
-      const ov = overrides[VINANA_SEED_ACCOUNT.id];
+      const nextSalt = savedProfile?.passwordSalt || generateSaltHex();
+      const nextHash = await computeSaltedHash(cleanedPassword, nextSalt);
       const lismaUser: SliveUser = {
         ...VINANA_SEED_ACCOUNT,
         ...(savedProfile
@@ -940,155 +1072,157 @@ export const sliveDataService = {
         contact: LISMA_EMAIL,
         phone: LISMA_PHONE_DISPLAY,
         role: 'seller',
-        approvalStatus: ov ? ov.approvalStatus : cloudProfile?.approvalStatus ?? 'approved',
+        approvalStatus: 'approved',
+        status: 'approved',
         verified: ov ? ov.verified : cloudProfile?.verified ?? true,
         moderationNote: ov ? ov.moderationNote : cloudProfile?.moderationNote,
+        passwordSalt: nextSalt,
+        passwordHash: nextHash,
+        provider: 'smessaging',
       };
+
+      const safeLisma = stripAuthSecrets(lismaUser);
       saveLocalRegisteredUser(lismaUser);
-      writeJson(STORAGE_KEYS.user, lismaUser);
+      writeJson(STORAGE_KEYS.user, safeLisma);
       await syncUserDocToFirestore(lismaUser);
-      return lismaUser;
+      return safeLisma;
     }
 
-    const [cloudProfile, previouslyRegistered] = await Promise.all([
+    // 2. Registered Users (SMessaging Handle, Email, or WhatsApp)
+    const [cloudProfile, localProfile] = await Promise.all([
       findCloudUserByContact(cleanedContact),
       Promise.resolve(findLocalRegisteredUser(cleanedContact)),
     ]);
-    const existingProfile = cloudProfile ?? previouslyRegistered;
-    const fb = await getFirebaseRuntime();
-    const safeFirebasePass = normalizeFirebasePassword(cleanedPassword);
 
-    if (fb && cleanedContact.includes('@')) {
+    let matchedProfile: SliveUser | null = cloudProfile
+      ? {
+          ...localProfile,
+          ...cloudProfile,
+          passwordSalt: cloudProfile.passwordSalt ?? localProfile?.passwordSalt,
+          passwordHash: cloudProfile.passwordHash ?? localProfile?.passwordHash,
+        }
+      : localProfile;
+
+    let firebaseSignedIn = false;
+    let firebaseAuthRejected = false;
+    const emailToTry = cleanedContact.includes('@')
+      ? cleanedContact.toLowerCase()
+      : matchedProfile?.contact.includes('@')
+      ? matchedProfile.contact.trim().toLowerCase()
+      : '';
+
+    if (fb && emailToTry) {
       try {
         const cred = await withTimeout(
-          fb.authMod.signInWithEmailAndPassword(fb.auth, cleanedContact, safeFirebasePass),
+          fb.authMod.signInWithEmailAndPassword(fb.auth, emailToTry, cleanedPassword),
           3500
         );
-        const cloudByUid = await fetchCloudUserDocById(cred.user.uid);
-        const baseProfile = cloudByUid ?? existingProfile;
-        const resolvedId = baseProfile?.id || cred.user.uid;
-        const ov = overrides[resolvedId];
-        const safeRole: UserRole =
-          baseProfile?.role === 'buyer' || baseProfile?.role === 'seller'
-            ? baseProfile.role
-            : 'seller';
-        const handleBase =
-          baseProfile?.smessagingHandle ||
-          normalizeSmessagingHandle(cred.user.displayName || cleanedContact.split('@')[0]);
-
-        const cloudUser: SliveUser = {
-          id: resolvedId,
-          name:
-            baseProfile?.name ||
-            cred.user.displayName ||
-            cleanedContact.split('@')[0],
-          username:
-            baseProfile?.username || normalizeHandle(cleanedContact.split('@')[0]),
-          contact: cleanedContact,
-          phone: baseProfile?.phone,
-          role: safeRole,
-          avatar: baseProfile?.avatar || cred.user.photoURL || VINANA_AVATAR,
-          bio: baseProfile?.bio,
-          city: baseProfile?.city || 'Tanjungpinang, Kepri',
-          approvalStatus: ov
-            ? ov.approvalStatus
-            : baseProfile?.approvalStatus ?? 'pending',
-          verified: ov ? ov.verified : Boolean(baseProfile?.verified),
-          moderationNote: ov ? ov.moderationNote : baseProfile?.moderationNote,
-          following: baseProfile?.following ?? 0,
-          followers: baseProfile?.followers ?? 0,
-          totalLikes: baseProfile?.totalLikes ?? 0,
-          smessagingHandle: handleBase,
-          halalId: baseProfile?.halalId,
-          pirtNumber: baseProfile?.pirtNumber,
-          createdAt: baseProfile?.createdAt || new Date().toISOString(),
-          provider: 'whatsapp_email',
-        };
-        await syncUserDocToFirestore(cloudUser);
-        saveLocalRegisteredUser(cloudUser);
-        writeJson(STORAGE_KEYS.user, cloudUser);
-        return cloudUser;
-      } catch (err) {
-        if (isAuthInvalidCredentialError(err) && !existingProfile) {
-          // First-time email quick login when user didn't register via tab Daftar yet
-          try {
-            const created = await withTimeout(
-              fb.authMod.createUserWithEmailAndPassword(fb.auth, cleanedContact, safeFirebasePass),
-              3500
-            );
-            const baseName = cleanedContact.split('@')[0];
-            const quickCloudUser: SliveUser = {
-              id: created.user.uid,
-              name: baseName.replace(/[._]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
-              username: normalizeHandle(baseName),
-              contact: cleanedContact,
-              role: 'seller',
-              avatar: VINANA_AVATAR,
-              city: 'Tanjungpinang, Kepri',
-              verified: false,
-              approvalStatus: 'pending',
-              following: 0,
-              followers: 0,
-              totalLikes: 0,
-              smessagingHandle: normalizeSmessagingHandle(baseName),
-              createdAt: new Date().toISOString(),
-              provider: 'whatsapp_email',
-            };
-            await syncUserDocToFirestore(quickCloudUser);
-            saveLocalRegisteredUser(quickCloudUser);
-            writeJson(STORAGE_KEYS.user, quickCloudUser);
-            return quickCloudUser;
-          } catch {
-            // Fallback smoothly below
-          }
+        firebaseSignedIn = true;
+        if (!matchedProfile) {
+          const cloudByUid = await fetchCloudUserDocById(cred.user.uid);
+          if (cloudByUid) matchedProfile = cloudByUid;
         }
-        // Fallback smoothly to synced Firestore/local profile so login never blocks
+      } catch (err) {
+        if (isAuthInvalidCredentialError(err)) {
+          firebaseAuthRejected = true;
+        }
       }
     }
 
-    if (existingProfile) {
-      const ov = overrides[existingProfile.id];
-      const syncedUser: SliveUser = ov
-        ? {
-            ...existingProfile,
-            approvalStatus: ov.approvalStatus,
-            verified: ov.verified,
-            moderationNote: ov.moderationNote,
-          }
-        : existingProfile;
-      saveLocalRegisteredUser(syncedUser);
-      writeJson(STORAGE_KEYS.user, syncedUser);
-      await syncUserDocToFirestore(syncedUser);
-      return syncedUser;
+    if (!matchedProfile) {
+      if (firebaseSignedIn && fb) {
+        try {
+          await withTimeout(fb.authMod.signOut(fb.auth), 1500);
+        } catch {
+          // Ignore signOut failure
+        }
+      }
+      throw new Error(
+        'Akun SMessaging / Email / WhatsApp tidak ditemukan. Silakan daftar melalui tab Daftar terlebih dahulu.'
+      );
     }
 
-    const baseName = cleanedContact.includes('@')
-      ? cleanedContact.split('@')[0]
-      : 'Pelaku UMKM Kepri';
-    const normalizedPhone = normalizePhoneNumber(cleanedContact);
+    if (deletedAccountIds.has(matchedProfile.id)) {
+      if (firebaseSignedIn && fb) {
+        try {
+          await withTimeout(fb.authMod.signOut(fb.auth), 1500);
+        } catch {
+          // Ignore
+        }
+      }
+      throw new Error('Akun Anda sedang ditangguhkan oleh Admin.');
+    }
 
-    const localUser: SliveUser = {
-      id: `local-${Date.now()}`,
-      name: baseName.replace(/[._]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
-      username: normalizeHandle(baseName),
-      contact: cleanedContact,
-      phone: normalizedPhone ? cleanedContact : undefined,
-      role: 'seller',
-      avatar: VINANA_AVATAR,
-      city: 'Tanjungpinang, Kepri',
-      verified: false,
-      approvalStatus: 'pending',
-      following: 0,
-      followers: 0,
-      totalLikes: 0,
-      smessagingHandle: normalizeSmessagingHandle(baseName),
-      createdAt: new Date().toISOString(),
-      provider: 'whatsapp_email',
+    // Enforce Admin Approval Gate BEFORE granting login session
+    const ov = overrides[matchedProfile.id];
+    const resolvedStatus: AccountApprovalStatus = ov
+      ? ov.approvalStatus
+      : resolveUserApprovalStatus(matchedProfile);
+
+    if (resolvedStatus === 'pending') {
+      if (firebaseSignedIn && fb) {
+        try {
+          await withTimeout(fb.authMod.signOut(fb.auth), 1500);
+        } catch {
+          // Ignore
+        }
+      }
+      throw new Error('Akun Anda masih menunggu verifikasi & persetujuan Admin SLive.');
+    }
+    if (resolvedStatus === 'suspended' || resolvedStatus !== 'approved') {
+      if (firebaseSignedIn && fb) {
+        try {
+          await withTimeout(fb.authMod.signOut(fb.auth), 1500);
+        } catch {
+          // Ignore
+        }
+      }
+      throw new Error('Akun Anda sedang ditangguhkan oleh Admin.');
+    }
+
+    // Verify password via Firebase Auth or stored salted SHA-256 hash
+    let passwordVerified = firebaseSignedIn;
+    if (!passwordVerified) {
+      if (matchedProfile.passwordSalt && matchedProfile.passwordHash) {
+        const candidateHash = await computeSaltedHash(
+          cleanedPassword,
+          matchedProfile.passwordSalt
+        );
+        if (!constantTimeEqual(candidateHash, matchedProfile.passwordHash)) {
+          throw new Error('Kata sandi tidak sesuai. Periksa kembali kata sandi Anda.');
+        }
+        passwordVerified = true;
+      } else if (firebaseAuthRejected) {
+        throw new Error('Kata sandi tidak sesuai. Periksa kembali kata sandi Anda.');
+      } else {
+        throw new Error(
+          'Kata sandi tidak dapat diverifikasi. Gunakan fitur Lupa kata sandi atau hubungi Admin.'
+        );
+      }
+    }
+
+    const freshSalt = matchedProfile.passwordSalt || generateSaltHex();
+    const freshHash = await computeSaltedHash(cleanedPassword, freshSalt);
+    const approvedUser: SliveUser = {
+      ...matchedProfile,
+      role:
+        matchedProfile.role === 'buyer' || matchedProfile.role === 'seller'
+          ? matchedProfile.role
+          : 'seller',
+      approvalStatus: 'approved',
+      status: 'approved',
+      verified: ov ? ov.verified : Boolean(matchedProfile.verified),
+      moderationNote: ov ? ov.moderationNote : matchedProfile.moderationNote,
+      passwordSalt: freshSalt,
+      passwordHash: freshHash,
+      provider: matchedProfile.provider || 'smessaging',
     };
-    saveLocalRegisteredUser(localUser);
-    writeJson(STORAGE_KEYS.user, localUser);
-    await syncUserDocToFirestore(localUser);
-    return localUser;
+
+    const safeApprovedUser = stripAuthSecrets(approvedUser);
+    saveLocalRegisteredUser(approvedUser);
+    writeJson(STORAGE_KEYS.user, safeApprovedUser);
+    await syncUserDocToFirestore(approvedUser);
+    return safeApprovedUser;
   },
 
   async requestPasswordReset(contactInput: string): Promise<{
@@ -1125,7 +1259,7 @@ export const sliveDataService = {
         ok: true,
         channel: 'local_guidance',
         message:
-          'Akun berbasis nomor WhatsApp tidak memakai kata sandi email Firebase. Anda dapat langsung masuk kembali menggunakan nomor WhatsApp terdaftar Anda, atau hubungi Operator SLive (admin@smessaging.web.id) untuk bantuan.',
+          'Akun berbasis handle SMessaging atau nomor WhatsApp tidak memakai kata sandi email Firebase. Hubungi Operator SLive (admin@smessaging.web.id) untuk bantuan pemulihan akses.',
       };
     }
 
@@ -1167,126 +1301,6 @@ export const sliveDataService = {
     }
   },
 
-  async loginWithGoogle(role: UserRole = 'seller'): Promise<SliveUser> {
-    explicitLogoutThisSession = false;
-    const safeRole: UserRole = role === 'admin' ? 'seller' : role;
-    const fb = await getFirebaseRuntime();
-    if (fb) {
-      try {
-        const provider = new fb.authMod.GoogleAuthProvider();
-        const cred = await withTimeout(fb.authMod.signInWithPopup(fb.auth, provider), 4500);
-        const emailLower = (cred.user.email || '').trim().toLowerCase();
-
-        if (isLismaContact(emailLower)) {
-          const cloudLisma = await fetchCloudUserDocById(VINANA_SEED_ACCOUNT.id);
-          const lismaGoogle: SliveUser = {
-            ...VINANA_SEED_ACCOUNT,
-            ...(cloudLisma ?? {}),
-            id: VINANA_SEED_ACCOUNT.id,
-            contact: LISMA_EMAIL,
-            phone: LISMA_PHONE_DISPLAY,
-            role: 'seller',
-            avatar: cloudLisma?.avatar || cred.user.photoURL || VINANA_AVATAR,
-            provider: 'google',
-          };
-          saveLocalRegisteredUser(lismaGoogle);
-          writeJson(STORAGE_KEYS.user, lismaGoogle);
-          await syncUserDocToFirestore(lismaGoogle);
-          return lismaGoogle;
-        }
-
-        if (isAdminEmail(emailLower)) {
-          const cloudAdmin = await fetchCloudUserDocById('admin-smessaging');
-          const adminUser: SliveUser = {
-            id: 'admin-smessaging',
-            name: cloudAdmin?.name || cred.user.displayName || 'Admin Operator SLive',
-            username: cloudAdmin?.username || '@admin.slive',
-            contact: ADMIN_EMAIL,
-            role: 'admin',
-            avatar: cloudAdmin?.avatar || cred.user.photoURL || VINANA_AVATAR,
-            bio:
-              cloudAdmin?.bio ||
-              'Administrator Resmi Ekosistem SLive · PT Media Samudera Kepri',
-            city: cloudAdmin?.city || 'Tanjungpinang, Kepri',
-            verified: true,
-            following: cloudAdmin?.following ?? 0,
-            followers: cloudAdmin?.followers ?? 0,
-            totalLikes: cloudAdmin?.totalLikes ?? 0,
-            smessagingHandle: cloudAdmin?.smessagingHandle || 'admin.slive',
-            approvalStatus: 'approved',
-            createdAt: cloudAdmin?.createdAt || new Date().toISOString(),
-            provider: 'google',
-          };
-          saveLocalRegisteredUser(adminUser);
-          writeJson(STORAGE_KEYS.user, adminUser);
-          await syncUserDocToFirestore(adminUser);
-          return adminUser;
-        }
-
-        const existingCloud =
-          (await fetchCloudUserDocById(cred.user.uid)) ??
-          (emailLower ? await findCloudUserByContact(emailLower) : null);
-        const existingLocal = emailLower ? findLocalRegisteredUser(emailLower) : null;
-        const base = existingCloud ?? existingLocal;
-        const resolvedRole: UserRole =
-          base?.role === 'buyer' || base?.role === 'seller' ? base.role : safeRole;
-
-        const cloudUser: SliveUser = {
-          id: base?.id || cred.user.uid,
-          name: base?.name || cred.user.displayName || 'Pengguna SLive',
-          username: base?.username || normalizeHandle(cred.user.displayName || 'slive_user'),
-          contact: emailLower || base?.contact || 'user@slive.id',
-          phone: base?.phone,
-          role: resolvedRole,
-          avatar: base?.avatar || cred.user.photoURL || VINANA_AVATAR,
-          bio: base?.bio,
-          city: base?.city || 'Tanjungpinang, Kepri',
-          verified: Boolean(base?.verified),
-          following: base?.following ?? 0,
-          followers: base?.followers ?? 0,
-          totalLikes: base?.totalLikes ?? 0,
-          smessagingHandle:
-            base?.smessagingHandle ||
-            normalizeSmessagingHandle(cred.user.displayName || cred.user.email?.split('@')[0]),
-          approvalStatus: base?.approvalStatus ?? 'pending',
-          halalId: base?.halalId,
-          pirtNumber: base?.pirtNumber,
-          moderationNote: base?.moderationNote,
-          createdAt: base?.createdAt || new Date().toISOString(),
-          provider: 'google',
-        };
-        await syncUserDocToFirestore(cloudUser);
-        saveLocalRegisteredUser(cloudUser);
-        writeJson(STORAGE_KEYS.user, cloudUser);
-        return cloudUser;
-      } catch {
-        // Fallback smoothly when popup blocked, timed out, or env unconfigured
-      }
-    }
-
-    const googleFallbackUser: SliveUser = {
-      id: `google-${Date.now()}`,
-      name: safeRole === 'seller' ? 'Pendaftar UMKM Google' : 'Anggota Google SLive',
-      username: safeRole === 'seller' ? `@umkm.${Date.now().toString(36).slice(-4)}` : `@anggota.${Date.now().toString(36).slice(-4)}`,
-      contact: `pengguna.${Date.now().toString(36).slice(-4)}@gmail.com`,
-      role: safeRole,
-      avatar: VINANA_AVATAR,
-      city: 'Tanjungpinang, Kepri',
-      verified: false,
-      approvalStatus: 'pending',
-      following: 0,
-      followers: 0,
-      totalLikes: 0,
-      smessagingHandle: normalizeSmessagingHandle(`umkm.${Date.now().toString(36).slice(-4)}`),
-      createdAt: new Date().toISOString(),
-      provider: 'google',
-    };
-    saveLocalRegisteredUser(googleFallbackUser);
-    writeJson(STORAGE_KEYS.user, googleFallbackUser);
-    await syncUserDocToFirestore(googleFallbackUser);
-    return googleFallbackUser;
-  },
-
   async registerUser(input: {
     name: string;
     username: string;
@@ -1296,7 +1310,10 @@ export const sliveDataService = {
     role: UserRole;
     smessagingHandle?: string;
   }): Promise<SliveUser> {
-    const cleanedContact = input.contact.trim() || 'user.kepri@slive.id';
+    const cleanedContact = input.contact.trim();
+    if (!cleanedContact) {
+      throw new Error('Masukkan Akun SMessaging, Email, atau Nomor WhatsApp Anda.');
+    }
     if (isAdminEmail(cleanedContact)) {
       throw new Error('Email administrator tidak dapat didaftarkan melalui formulir publik.');
     }
@@ -1306,17 +1323,47 @@ export const sliveDataService = {
       );
     }
 
-    explicitLogoutThisSession = false;
+    const cleanedPassword = input.password.trim();
+    if (cleanedPassword.length < 6) {
+      throw new Error('Kata sandi minimal 6 karakter.');
+    }
+
     const safeRole: UserRole = input.role === 'admin' ? 'buyer' : input.role;
     const displayName = input.name.trim() || 'Pengguna Baru SLive';
     const cleanedHandle = normalizeSmessagingHandle(
       input.smessagingHandle,
-      input.username || displayName
+      input.username || (!cleanedContact.includes('@') && !normalizePhoneNumber(cleanedContact) ? cleanedContact : displayName)
     );
     const normalizedPhone = normalizePhoneNumber(cleanedContact);
+
+    const [existingCloud, existingCloudByHandle] = await Promise.all([
+      findCloudUserByContact(cleanedContact),
+      cleanedHandle ? findCloudUserByContact(cleanedHandle) : Promise.resolve(null),
+    ]);
+    const existingLocal =
+      findLocalRegisteredUser(cleanedContact) ??
+      (cleanedHandle ? findLocalRegisteredUser(cleanedHandle) : null);
+    const existingMatch = existingCloud ?? existingCloudByHandle ?? existingLocal;
+
+    if (existingMatch && !getDeletedAccountIds().has(existingMatch.id)) {
+      const existingStatus = resolveUserApprovalStatus(existingMatch);
+      if (existingStatus === 'pending') {
+        throw new Error(
+          'Akun ini sudah terdaftar dan masih menunggu persetujuan Admin SLive (admin@smessaging.web.id).'
+        );
+      }
+      if (existingStatus === 'suspended') {
+        throw new Error('Akun ini sedang ditangguhkan oleh Admin SLive.');
+      }
+      throw new Error('Akun sudah terdaftar dan aktif. Silakan masuk melalui tab Masuk.');
+    }
+
+    const passwordSalt = generateSaltHex();
+    const passwordHash = await computeSaltedHash(cleanedPassword, passwordSalt);
+
     const baseUserPayload: Omit<SliveUser, 'id'> = {
       name: displayName,
-      username: normalizeHandle(input.username || input.smessagingHandle || displayName),
+      username: normalizeHandle(input.username || cleanedHandle || displayName),
       contact: cleanedContact,
       phone: normalizedPhone ? cleanedContact : undefined,
       role: safeRole,
@@ -1328,69 +1375,38 @@ export const sliveDataService = {
       totalLikes: 0,
       smessagingHandle: cleanedHandle,
       approvalStatus: 'pending',
+      status: 'pending',
       createdAt: new Date().toISOString(),
-      provider: 'whatsapp_email',
+      passwordSalt,
+      passwordHash,
+      provider: 'smessaging',
     };
 
+    let resolvedId = `user-${Date.now()}`;
     const fb = await getFirebaseRuntime();
     if (fb && cleanedContact.includes('@')) {
-      const safePass = normalizeFirebasePassword(input.password);
       try {
         const cred = await withTimeout(
-          fb.authMod.createUserWithEmailAndPassword(fb.auth, cleanedContact, safePass),
+          fb.authMod.createUserWithEmailAndPassword(fb.auth, cleanedContact, cleanedPassword),
           3500
         );
-        const cloudUser: SliveUser = {
-          id: cred.user.uid,
-          ...baseUserPayload,
-        };
-        await syncUserDocToFirestore(cloudUser);
-        saveLocalRegisteredUser(cloudUser);
-        writeJson(STORAGE_KEYS.user, cloudUser);
-        return cloudUser;
-      } catch (err) {
-        const code = (err as { code?: string } | null)?.code ?? '';
-        if (code === 'auth/email-already-in-use') {
-          try {
-            const signedCred = await withTimeout(
-              fb.authMod.signInWithEmailAndPassword(fb.auth, cleanedContact, safePass),
-              3500
-            );
-            const existingCloud = await fetchCloudUserDocById(signedCred.user.uid);
-            const mergedExisting: SliveUser = existingCloud ?? {
-              id: signedCred.user.uid,
-              ...baseUserPayload,
-            };
-            await syncUserDocToFirestore(mergedExisting);
-            saveLocalRegisteredUser(mergedExisting);
-            writeJson(STORAGE_KEYS.user, mergedExisting);
-            return mergedExisting;
-          } catch {
-            // Fall through cleanly to local/Firestore profile registration
-          }
-        }
-        // Never block registration on Firebase config/auth/network errors -> auto fallback
+        resolvedId = cred.user.uid;
+        // Immediately sign out so pending users cannot hold an active Firebase session
+        await withTimeout(fb.authMod.signOut(fb.auth), 1500);
+      } catch {
+        // Persist in Firestore slive_users & local cache even if Firebase Auth fails or email exists
       }
     }
 
-    const existingCloud = await findCloudUserByContact(cleanedContact);
-    const existingLocal = findLocalRegisteredUser(cleanedContact);
-    const resolvedExisting = existingCloud ?? existingLocal;
-    const localUser: SliveUser = resolvedExisting
-      ? {
-          ...resolvedExisting,
-          name: displayName || resolvedExisting.name,
-          city: input.city || resolvedExisting.city,
-          smessagingHandle: cleanedHandle || resolvedExisting.smessagingHandle,
-        }
-      : {
-          id: `user-${Date.now()}`,
-          ...baseUserPayload,
-        };
-    saveLocalRegisteredUser(localUser);
-    writeJson(STORAGE_KEYS.user, localUser);
-    await syncUserDocToFirestore(localUser);
-    return localUser;
+    const pendingUser: SliveUser = {
+      id: resolvedId,
+      ...baseUserPayload,
+    };
+
+    saveLocalRegisteredUser(pendingUser);
+    await syncUserDocToFirestore(pendingUser);
+    // Do NOT log in newly registered users until Admin approves
+    return stripAuthSecrets(pendingUser);
   },
 
   async updateCurrentUserProfile(
@@ -1421,13 +1437,20 @@ export const sliveDataService = {
       smessagingHandle: nextSmessaging,
     };
 
+    const safeUpdated = stripAuthSecrets(updatedUser);
     saveLocalRegisteredUser(updatedUser);
-    writeJson(STORAGE_KEYS.user, updatedUser);
+    writeJson(STORAGE_KEYS.user, safeUpdated);
+
+    const isVinanaOwner =
+      currentUser.id === VINANA_SEED_ACCOUNT.id ||
+      (currentUser.smessagingHandle || '').toLowerCase() === 'vinanachips.tpi';
 
     // Sync creator/store avatar, name, handle & location onto custom items in localStorage
     const customProducts = readJson<UmkmProduct[]>(STORAGE_KEYS.customProducts, []);
     const nextCustomProducts = customProducts.map((p) =>
-      p.createdByUserId === currentUser.id
+      p.createdByUserId === currentUser.id ||
+      p.ownerId === currentUser.id ||
+      (isVinanaOwner && p.isPilotUmkm)
         ? {
             ...p,
             storeName: nextName,
@@ -1436,6 +1459,7 @@ export const sliveDataService = {
             storeLocation: nextCity,
             storeLocationEn: nextCity,
             smessagingHandle: nextSmessaging ?? p.smessagingHandle,
+            sellerHandle: nextSmessaging ?? p.sellerHandle,
             halalId: nextHalalId ?? p.halalId,
             pirtNumber: nextPirt ?? p.pirtNumber,
           }
@@ -1445,7 +1469,9 @@ export const sliveDataService = {
 
     const customVideos = readJson<ShortVideoItem[]>(STORAGE_KEYS.customVideos, []);
     const nextCustomVideos = customVideos.map((v) =>
-      v.createdByUserId === currentUser.id
+      v.createdByUserId === currentUser.id ||
+      v.ownerId === currentUser.id ||
+      (isVinanaOwner && v.isPilotUmkm)
         ? {
             ...v,
             creatorName: nextName,
@@ -1454,6 +1480,7 @@ export const sliveDataService = {
             ownerName: nextName,
             storeAvatar: nextAvatar,
             location: nextCity,
+            sellerHandle: nextSmessaging ?? v.sellerHandle,
           }
         : v
     );
@@ -1474,7 +1501,7 @@ export const sliveDataService = {
     writeJson(STORAGE_KEYS.customLiveStreams, nextCustomLives);
 
     await syncUserDocToFirestore(updatedUser);
-    return updatedUser;
+    return safeUpdated;
   },
 
   async logoutUser(): Promise<void> {
@@ -1656,7 +1683,9 @@ export const sliveDataService = {
           `Featured product ${input.name.trim()} by ${storeName} (${location}). Order directly via SMessaging.`,
         smessagingUrl: SMESSAGING_URL,
         smessagingHandle: resolvedHandle,
+        sellerHandle: resolvedHandle || user?.smessagingHandle,
         createdByUserId: user?.id,
+        ownerId: user?.id,
       };
     }
 
@@ -1693,6 +1722,11 @@ export const sliveDataService = {
       pinnedProductId: targetProductId,
       initialComments: [],
       createdByUserId: user?.id,
+      ownerId: user?.id,
+      sellerHandle:
+        input.smessagingHandle?.trim().replace(/^@+/, '') ||
+        user?.smessagingHandle ||
+        user?.username?.replace(/^@+/, ''),
     };
 
     if (createdProduct) {
@@ -1945,14 +1979,17 @@ export const sliveDataService = {
       if (normContact) seenContacts.add(normContact);
       if (normPhone) seenPhones.add(normPhone);
       const ov = overrides[u.id];
-      const fallbackStatus: AccountApprovalStatus =
-        u.approvalStatus ?? (u.verified ? 'approved' : 'pending');
-      combined.push({
-        ...u,
-        approvalStatus: ov ? ov.approvalStatus : fallbackStatus,
-        verified: ov ? ov.verified : u.verified,
-        moderationNote: ov ? ov.moderationNote : u.moderationNote,
-      });
+      const fallbackStatus: AccountApprovalStatus = resolveUserApprovalStatus(u);
+      const nextStatus = ov ? ov.approvalStatus : fallbackStatus;
+      combined.push(
+        stripAuthSecrets({
+          ...u,
+          approvalStatus: nextStatus,
+          status: nextStatus,
+          verified: ov ? ov.verified : u.verified,
+          moderationNote: ov ? ov.moderationNote : u.moderationNote,
+        })
+      );
     };
 
     for (const u of registered) pushIfNew(u);
@@ -1963,6 +2000,7 @@ export const sliveDataService = {
   },
 
   async loadManagedAccounts(): Promise<SliveUser[]> {
+    await ensureVinanaSeedInFirestore();
     const cloudUsers = await fetchAllCloudUsers();
     const registered = readJson<SliveUser[]>(STORAGE_KEYS.registeredUsers, []);
     const activeUser = readJson<SliveUser | null>(STORAGE_KEYS.user, null);
@@ -1988,15 +2026,16 @@ export const sliveDataService = {
       if (normContact) seenContacts.add(normContact);
       if (normPhone) seenPhones.add(normPhone);
       const ov = overrides[u.id];
-      const fallbackStatus: AccountApprovalStatus =
-        u.approvalStatus ?? (u.verified ? 'approved' : 'pending');
+      const fallbackStatus: AccountApprovalStatus = resolveUserApprovalStatus(u);
+      const resolvedStatus = preferIncomingStatus
+        ? fallbackStatus
+        : ov
+        ? ov.approvalStatus
+        : fallbackStatus;
       combined.push({
         ...u,
-        approvalStatus: preferIncomingStatus
-          ? fallbackStatus
-          : ov
-          ? ov.approvalStatus
-          : fallbackStatus,
+        approvalStatus: resolvedStatus,
+        status: resolvedStatus,
         verified: preferIncomingStatus ? u.verified : ov ? ov.verified : u.verified,
         moderationNote: preferIncomingStatus
           ? u.moderationNote
@@ -2011,23 +2050,21 @@ export const sliveDataService = {
     if (activeUser) pushIfNew(activeUser, false);
     for (const seed of SEED_OPERATOR_ACCOUNTS) pushIfNew(seed, false);
 
-    // Ensure VINANA seed account is synced to Firestore if not deleted and missing in cloud
-    const hasCloudVinana = cloudUsers.some((u) => u.id === VINANA_SEED_ACCOUNT.id);
-    if (!hasCloudVinana && !deletedAccounts.has(VINANA_SEED_ACCOUNT.id)) {
-      const vinanaToSync = combined.find((u) => u.id === VINANA_SEED_ACCOUNT.id);
-      if (vinanaToSync) {
-        void syncUserDocToFirestore(vinanaToSync);
-      }
-    }
-
-    // Refresh local cache with merged list (preserve admin doc if locally cached)
+    // Refresh local cache preserving password hashes
     const adminCached = registered.find((u) => isAdminEmail(u.contact));
-    writeJson(
-      STORAGE_KEYS.registeredUsers,
-      (adminCached ? [adminCached, ...combined] : combined).slice(0, 50)
-    );
+    const mergedForCache = (adminCached ? [adminCached, ...combined] : combined)
+      .slice(0, 50)
+      .map((entry) => {
+        const localPrev = registered.find((r) => r.id === entry.id);
+        return {
+          ...entry,
+          passwordSalt: entry.passwordSalt ?? localPrev?.passwordSalt,
+          passwordHash: entry.passwordHash ?? localPrev?.passwordHash,
+        };
+      });
+    writeJson(STORAGE_KEYS.registeredUsers, mergedForCache);
 
-    return combined;
+    return combined.map(stripAuthSecrets);
   },
 
   updateAccountStatus(
@@ -2053,6 +2090,7 @@ export const sliveDataService = {
         ? {
             ...u,
             approvalStatus: patch.approvalStatus,
+            status: patch.approvalStatus,
             verified: patch.verified,
             moderationNote: patch.moderationNote?.trim() || undefined,
           }
@@ -2062,18 +2100,31 @@ export const sliveDataService = {
 
     const currentUser = readJson<SliveUser | null>(STORAGE_KEYS.user, null);
     if (currentUser && currentUser.id === userId) {
-      writeJson(STORAGE_KEYS.user, {
-        ...currentUser,
-        approvalStatus: patch.approvalStatus,
-        verified: patch.verified,
-        moderationNote: patch.moderationNote?.trim() || undefined,
-      });
+      if (patch.approvalStatus !== 'approved') {
+        try {
+          window.localStorage.removeItem(STORAGE_KEYS.user);
+        } catch {
+          // Ignore storage error
+        }
+      } else {
+        writeJson(STORAGE_KEYS.user, {
+          ...currentUser,
+          approvalStatus: patch.approvalStatus,
+          status: patch.approvalStatus,
+          verified: patch.verified,
+          moderationNote: patch.moderationNote?.trim() || undefined,
+        });
+      }
     }
 
     if (targetAcc) {
+      const regMatch = nextRegistered.find((u) => u.id === userId);
       void syncUserDocToFirestore({
         ...targetAcc,
+        passwordSalt: regMatch?.passwordSalt,
+        passwordHash: regMatch?.passwordHash,
         approvalStatus: patch.approvalStatus,
+        status: patch.approvalStatus,
         verified: patch.verified,
         moderationNote: patch.moderationNote?.trim() || undefined,
       });

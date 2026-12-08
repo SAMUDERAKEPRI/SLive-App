@@ -55,8 +55,10 @@ export interface UmkmProduct {
   descriptionEn: string;
   smessagingUrl: string;
   smessagingHandle?: string;
+  sellerHandle?: string;
   variants?: ProductVariant[];
   createdByUserId?: string;
+  ownerId?: string;
 }
 
 export interface VideoComment {
@@ -92,6 +94,8 @@ export interface ShortVideoItem {
   pinnedProductId: string;
   initialComments: VideoComment[];
   createdByUserId?: string;
+  ownerId?: string;
+  sellerHandle?: string;
 }
 
 export interface LiveChatMessage {
@@ -139,11 +143,14 @@ export interface SliveUser {
   smessagingHandle?: string;
   bio?: string;
   approvalStatus?: AccountApprovalStatus;
+  status?: AccountApprovalStatus;
   halalId?: string;
   pirtNumber?: string;
   moderationNote?: string;
   createdAt?: string;
-  provider: 'whatsapp_email' | 'google';
+  passwordSalt?: string;
+  passwordHash?: string;
+  provider: 'smessaging' | 'whatsapp_email' | 'google';
 }
 
 export interface ProfileUpdateInput {

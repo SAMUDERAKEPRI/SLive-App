@@ -16,6 +16,7 @@ import {
   ShoppingBag,
   Sparkles,
   Tv,
+  Video,
   X,
 } from 'lucide-react';
 import { isAdminUser } from '../config/operatorConfig';
@@ -132,7 +133,7 @@ export function ProfileView({
   onUpdateProfile,
   onOpenAdminPanel,
 }: ProfileViewProps) {
-  const [subTab, setSubTab] = useState<'saved' | 'liked' | 'products'>('products');
+  const [subTab, setSubTab] = useState<'products' | 'videos' | 'saved' | 'liked'>('products');
   const [showAddForm, setShowAddForm] = useState(false);
   const [showEditForm, setShowEditForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -158,11 +159,11 @@ export function ProfileView({
   const [category, setCategory] = useState<Exclude<ProductCategory, 'Semua'>>('Kuliner Kepri');
   const [priceIdr, setPriceIdr] = useState('35000');
   const [stock, setStock] = useState('25');
-  const [halalId, setHalalId] = useState('ID21110021064571224');
-  const [pirtNumber, setPirtNumber] = useState('2.14.21.72.01.0659-26');
+  const [halalId, setHalalId] = useState(user.halalId ?? '');
+  const [pirtNumber, setPirtNumber] = useState(user.pirtNumber ?? '');
   const [imageUrl, setImageUrl] = useState(IMAGE_PRESETS[0].url);
   const [shippingScope, setShippingScope] = useState('Kepri · Nasional · Batam–Singapura');
-  const [smessagingHandle, setSmessagingHandle] = useState('');
+  const [smessagingHandle, setSmessagingHandle] = useState(user.smessagingHandle ?? '');
   const [caption, setCaption] = useState('');
 
   const t = UI_TEXT[lang];
@@ -170,11 +171,42 @@ export function ProfileView({
   const catLabels = CATEGORY_LABELS[lang];
   const isAdmin = isAdminUser(user);
 
+  const normalizedUserHandle = (user.smessagingHandle || user.username || '')
+    .replace(/^@+/, '')
+    .trim()
+    .toLowerCase();
+  const isVinanaOwner =
+    user.id === 'seed-approved-vinana' ||
+    normalizedUserHandle === 'vinanachips.tpi' ||
+    user.contact.trim().toLowerCase() === 'lismamartina@gmail.com';
+
   const savedVideos = videos.filter((v) => savedIds[v.id]);
   const likedVideos = videos.filter((v) => likedIds[v.id]);
-  const myProducts = products.filter(
-    (p) => p.createdByUserId === user.id || (user.role === 'seller' && p.isPilotUmkm)
-  );
+  const myProducts = products.filter((p) => {
+    if (p.createdByUserId === user.id || p.ownerId === user.id) return true;
+    if (isVinanaOwner && (p.isPilotUmkm || p.id.startsWith('prod-vinana'))) return true;
+    if (!p.createdByUserId && !p.ownerId && !p.isPilotUmkm) {
+      const prodHandle = (p.sellerHandle || p.smessagingHandle || '')
+        .replace(/^@+/, '')
+        .trim()
+        .toLowerCase();
+      return Boolean(normalizedUserHandle && prodHandle === normalizedUserHandle);
+    }
+    return false;
+  });
+
+  const myVideos = videos.filter((v) => {
+    if (v.createdByUserId === user.id || v.ownerId === user.id) return true;
+    if (isVinanaOwner && (v.isPilotUmkm || v.id.startsWith('vid-vinana'))) return true;
+    if (!v.createdByUserId && !v.ownerId && !v.isPilotUmkm) {
+      const vidHandle = (v.sellerHandle || v.creatorHandle || '')
+        .replace(/^@+/, '')
+        .trim()
+        .toLowerCase();
+      return Boolean(normalizedUserHandle && vidHandle === normalizedUserHandle);
+    }
+    return false;
+  });
 
   const openEditProfile = () => {
     setEditName(user.name);
@@ -826,8 +858,34 @@ export function ProfileView({
         </form>
       )}
 
-      {/* 3 Sub-Tabs: Video Disimpan | Disukai | Produk Saya */}
-      <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-[#131924] p-1 border border-white/[0.08]">
+      {/* 4 Sub-Tabs: Produk Saya | Video Saya | Video Disimpan | Disukai */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 rounded-xl bg-[#131924] p-1 border border-white/[0.08]">
+        <button
+          type="button"
+          onClick={() => setSubTab('products')}
+          className={`min-h-[40px] px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+            subTab === 'products'
+              ? 'bg-teal-400 text-[#051314]'
+              : 'text-slate-300 hover:text-white'
+          }`}
+        >
+          <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">{pt.tabMyProducts}</span>
+          <span className="tabular-nums opacity-80">({myProducts.length})</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSubTab('videos')}
+          className={`min-h-[40px] px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+            subTab === 'videos' ? 'bg-teal-400 text-[#051314]' : 'text-slate-300 hover:text-white'
+          }`}
+        >
+          <Video className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">{pt.tabMyVideos}</span>
+          <span className="tabular-nums opacity-80">({myVideos.length})</span>
+        </button>
+
         <button
           type="button"
           onClick={() => setSubTab('saved')}
@@ -850,20 +908,6 @@ export function ProfileView({
           <Heart className="w-3.5 h-3.5 shrink-0" />
           <span className="truncate">{pt.tabLiked}</span>
           <span className="tabular-nums opacity-80">({likedVideos.length})</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setSubTab('products')}
-          className={`min-h-[40px] px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
-            subTab === 'products'
-              ? 'bg-teal-400 text-[#051314]'
-              : 'text-slate-300 hover:text-white'
-          }`}
-        >
-          <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-          <span className="truncate">{pt.tabMyProducts}</span>
-          <span className="tabular-nums opacity-80">({myProducts.length})</span>
         </button>
       </div>
 
@@ -948,6 +992,38 @@ export function ProfileView({
           )}
         </div>
       )}
+
+      {subTab === 'videos' &&
+        (myVideos.length > 0 ? (
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            {myVideos.map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                onClick={onJumpToForYou}
+                className="relative aspect-[9/14] rounded-2xl overflow-hidden bg-[#070A10] border border-white/10 hover:border-teal-400/50 text-left transition-colors"
+              >
+                <SafeImage
+                  src={v.posterImage}
+                  alt={lang === 'en' ? v.titleEn : v.title}
+                  fallbackLabel={v.storeName}
+                  className="w-full h-full object-cover"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent" />
+                <div className="absolute bottom-2.5 left-2.5 right-2.5">
+                  <p className="text-[11px] font-semibold text-teal-300 truncate">{v.storeName}</p>
+                  <p className="text-xs text-white line-clamp-2">
+                    {lang === 'en' ? v.titleEn : v.title}
+                  </p>
+                </div>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="rounded-2xl bg-[#131924] border border-white/[0.08] p-8 text-center text-xs text-slate-400">
+            {pt.emptyMyVideos}
+          </div>
+        ))}
 
       {subTab === 'saved' &&
         (savedVideos.length > 0 ? (

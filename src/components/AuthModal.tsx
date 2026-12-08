@@ -3,7 +3,6 @@ import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
-  Chrome,
   Eye,
   EyeOff,
   KeyRound,
@@ -59,6 +58,7 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
   const [role, setRole] = useState<UserRole>('seller');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [registerSuccessMsg, setRegisterSuccessMsg] = useState<string | null>(null);
 
   const t = UI_TEXT[lang];
   const at = t.auth;
@@ -68,6 +68,7 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
     if (!open) {
       setErrorMsg(null);
       setResetFeedback(null);
+      setRegisterSuccessMsg(null);
       setSubmitting(false);
       return;
     }
@@ -83,10 +84,27 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    const cleanedContact = contact.trim();
+    if (!cleanedContact) {
+      setErrorMsg(
+        lang === 'en'
+          ? 'Enter your SMessaging Account, Email, or WhatsApp number.'
+          : 'Masukkan Akun SMessaging, Email, atau Nomor WhatsApp Anda.'
+      );
+      return;
+    }
+    if (loginPassword.trim().length < 6) {
+      setErrorMsg(
+        lang === 'en'
+          ? 'Password must be at least 6 characters.'
+          : 'Kata sandi minimal 6 karakter.'
+      );
+      return;
+    }
     setSubmitting(true);
     try {
       const user = await sliveDataService.loginWithCredentials({
-        contact: contact.trim() || 'umkm.kepri@slive.id',
+        contact: cleanedContact,
         password: loginPassword,
       });
       onSuccess(user);
@@ -95,7 +113,7 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
       setErrorMsg(
         err instanceof Error
           ? err.message
-          : 'Gagal masuk. Periksa kembali email/WhatsApp dan kata sandi Anda.'
+          : 'Gagal masuk. Periksa kembali identitas SMessaging/Email/WhatsApp dan kata sandi Anda.'
       );
     } finally {
       setSubmitting(false);
@@ -105,22 +123,52 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
   const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    setRegisterSuccessMsg(null);
+
+    const resolvedName = name.trim();
+    const resolvedContact = contact.trim();
+    if (!resolvedName) {
+      setErrorMsg(
+        lang === 'en'
+          ? 'Full Name / Store Name is required.'
+          : 'Nama Lengkap / Nama Toko wajib diisi.'
+      );
+      return;
+    }
+    if (!resolvedContact) {
+      setErrorMsg(
+        lang === 'en'
+          ? 'SMessaging Account, Email, or WhatsApp is required.'
+          : 'Akun SMessaging, Email, atau WhatsApp wajib diisi.'
+      );
+      return;
+    }
+    if (registerPassword.trim().length < 6) {
+      setErrorMsg(
+        lang === 'en'
+          ? 'Password must be at least 6 characters.'
+          : 'Kata sandi minimal 6 karakter.'
+      );
+      return;
+    }
+
     setSubmitting(true);
     try {
-      const resolvedName =
-        name.trim() || (role === 'seller' ? 'UMKM Mitra Kepri' : 'Anggota SLive Kepri');
-      const resolvedContact = contact.trim() || 'umkm.baru@slive.id';
-      const user = await sliveDataService.registerUser({
+      await sliveDataService.registerUser({
         name: resolvedName,
         username: username.trim() || smessagingHandle.trim() || resolvedName,
         contact: resolvedContact,
-        password: registerPassword || 'slive123',
+        password: registerPassword,
         city,
         role,
         smessagingHandle: smessagingHandle.trim() || undefined,
       });
-      onSuccess(user);
-      onClose();
+      setRegisterPassword('');
+      setName('');
+      setUsername('');
+      setSmessagingHandle('');
+      setContact('');
+      setRegisterSuccessMsg(at.registerPendingMsg);
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : 'Gagal mendaftarkan akun baru.'
@@ -149,25 +197,10 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
     }
   };
 
-  const handleGoogleSignIn = async () => {
-    setErrorMsg(null);
-    setSubmitting(true);
-    try {
-      const user = await sliveDataService.loginWithGoogle(role);
-      onSuccess(user);
-      onClose();
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Gagal masuk dengan Google.'
-      );
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   const switchToForgot = () => {
     setErrorMsg(null);
     setResetFeedback(null);
+    setRegisterSuccessMsg(null);
     setResetContact(contact.trim());
     setMode('forgot');
   };
@@ -237,6 +270,7 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
                 onClick={() => {
                   setMode('login');
                   setErrorMsg(null);
+                  setRegisterSuccessMsg(null);
                 }}
                 className={`min-h-[38px] rounded-lg text-xs font-semibold transition-colors ${
                   mode === 'login'
@@ -251,6 +285,7 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
                 onClick={() => {
                   setMode('register');
                   setErrorMsg(null);
+                  setRegisterSuccessMsg(null);
                 }}
                 className={`min-h-[38px] rounded-lg text-xs font-semibold transition-colors ${
                   mode === 'register'
@@ -333,8 +368,8 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
                     autoCapitalize="none"
                     autoCorrect="off"
                     spellCheck={false}
-                    required={typingAdminEmail}
-                    minLength={typingAdminEmail ? 6 : undefined}
+                    required
+                    minLength={6}
                     value={loginPassword}
                     onChange={(e) => {
                       setLoginPassword(e.target.value);
@@ -373,8 +408,36 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
             </form>
           )}
 
-          {mode === 'register' && (
-            <form onSubmit={handleRegisterSubmit} className="space-y-3">
+          {mode === 'register' &&
+            (registerSuccessMsg ? (
+              <div className="space-y-4">
+                <div
+                  role="status"
+                  className="rounded-2xl bg-emerald-500/15 border border-emerald-400/40 p-4 space-y-2"
+                >
+                  <div className="flex items-center gap-2 text-emerald-300 font-bold text-sm">
+                    <CheckCircle2 className="w-5 h-5 shrink-0" />
+                    <span>{at.registerPendingTitle}</span>
+                  </div>
+                  <p className="text-xs text-emerald-100 leading-relaxed">
+                    {registerSuccessMsg}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRegisterSuccessMsg(null);
+                    setErrorMsg(null);
+                    setMode('login');
+                  }}
+                  className="w-full min-h-[44px] rounded-xl bg-teal-400 hover:bg-teal-300 text-[#051314] font-semibold text-sm transition-colors"
+                >
+                  {at.backToLoginBtn}
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleRegisterSubmit} className="space-y-3">
               {/* Role Selector: Pembeli vs Penjual UMKM */}
               <div>
                 <span className="block text-xs font-medium text-slate-300 mb-1.5">
@@ -531,6 +594,8 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
                     autoCapitalize="none"
                     autoCorrect="off"
                     spellCheck={false}
+                    required
+                    minLength={6}
                     value={registerPassword}
                     onChange={(e) => {
                       setRegisterPassword(e.target.value);
@@ -562,7 +627,7 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
                 {at.submitRegister}
               </button>
             </form>
-          )}
+            ))}
 
           {mode === 'forgot' && (
             <form onSubmit={handleForgotSubmit} className="space-y-4">
@@ -629,31 +694,9 @@ export function AuthModal({ lang, open, onClose, onSuccess }: AuthModalProps) {
             </form>
           )}
 
-          {mode !== 'forgot' && (
-            <>
-              {/* Divider */}
-              <div className="flex items-center gap-3">
-                <span className="h-px flex-1 bg-white/[0.08]" />
-                <span className="text-[11px] text-slate-400">{at.orDivider}</span>
-                <span className="h-px flex-1 bg-white/[0.08]" />
-              </div>
-
-              {/* Google Login Button */}
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => void handleGoogleSignIn()}
-                className="w-full min-h-[44px] px-4 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] border border-white/15 text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
-              >
-                <Chrome className="w-4 h-4 text-[#06B6D4] shrink-0" aria-hidden="true" />
-                <span>{at.googleBtn}</span>
-              </button>
-            </>
-          )}
-
-          <p className="text-[11px] text-slate-400 flex items-center justify-center gap-1.5 text-center">
+          <p className="text-[11px] text-slate-400 flex items-center justify-center gap-1.5 text-center pt-1">
             <ShieldCheck className="w-3.5 h-3.5 text-teal-400 shrink-0" />
-            <span>PT Media Samudera Kepri · Verified Ecosystem Auth</span>
+            <span>PT Media Samudera Kepri · SMessaging Ecosystem Auth</span>
           </p>
         </div>
       </div>
